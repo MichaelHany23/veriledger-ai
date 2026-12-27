@@ -1,0 +1,20 @@
+{
+  "spike3_train": {
+    "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+    "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    "total_vram_mib": 8150.6,
+    "loss": 20.4402,
+    "step_sec": 5.67,
+    "peak_allocated_mib": 4100.3,
+    "peak_reserved_mib": 4574.0,
+    "fits_8gb": true,
+    "adapter_path": "/mnt/c/Users/micha/Documents/GitHub/VeriLedger (قَيد)/spikes/out/spike3_adapter"
+  },
+  "spike4_reload": {
+    "load_sec": 9.72,
+    "inference_sec": 47.92,
+    "peak_allocated_mib": 1679.8,
+    "peak_reserved_mib": 1694.0,
+    "output_preview": "```json\n{\n  \"supplier_name\": \"دروما\",\n  \"supplier_tax_id\": \"310-445-892\",\n  \"invoice_number\": \"EG-2026-1001\",\n  \"invoice_date\": \"2026-12-01\",\n  \"po_number\": \"PO-EG-2026-0101\",\n  \"iban\": \"EG38001900050000000263180002\",\n  \"currency\": \"EGP\",\n  \"net\": \"10000.00\",\n  \"vat_amount\": \"1400.00\",\n  \"total\": \"11400.00\"\n}\n```"
+  }
+}

@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local data & generated binaries
+data/uploads/
+data/dev/
+data/test/
+data/real_scans/
+data/finetune/
+spikes/out/
+spikes/tessdata/
+*.pdf
+!docs/**/*.pdf
+
+# Model weights & adapters
+models/
+adapters/
+checkpoints/
+
+# Docker / DB volumes
+pgdata/
+n8n_data/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

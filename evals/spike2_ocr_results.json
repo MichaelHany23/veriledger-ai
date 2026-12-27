@@ -1,0 +1,240 @@
+{
+  "tesseract": {
+    "label": "Tesseract (`ara+eng`)",
+    "records": [
+      {
+        "doc_id": "ar_01_eg_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 1.3335777000174858,
+        "missed": [
+          "invoice_date=2026-12-01"
+        ]
+      },
+      {
+        "doc_id": "ar_02_eg_arabic_digits_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 5,
+        "total": 9,
+        "sec": 1.044700400030706,
+        "missed": [
+          "invoice_date=2026-12-03",
+          "net=25000.00",
+          "vat=3500.00",
+          "total=28500.00"
+        ]
+      },
+      {
+        "doc_id": "ar_03_sa_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 1.2876303999801166,
+        "missed": [
+          "iban=SA0380000000608010167519"
+        ]
+      },
+      {
+        "doc_id": "ar_04_eg_scan",
+        "lang": "ar",
+        "scan": true,
+        "hits": 7,
+        "total": 9,
+        "sec": 1.4615305999759585,
+        "missed": [
+          "invoice_date=2026-12-08",
+          "iban=EG210003000400000000112233445"
+        ]
+      },
+      {
+        "doc_id": "ar_05_ae_scan",
+        "lang": "ar",
+        "scan": true,
+        "hits": 8,
+        "total": 9,
+        "sec": 1.3639977000420913,
+        "missed": [
+          "invoice_date=2026-12-10"
+        ]
+      },
+      {
+        "doc_id": "en_06_eg_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 9,
+        "total": 9,
+        "sec": 0.9071963999886066,
+        "missed": []
+      },
+      {
+        "doc_id": "en_07_sa_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 0.9974441999802366,
+        "missed": [
+          "iban=SA4420000001234567899911"
+        ]
+      },
+      {
+        "doc_id": "en_08_ae_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 9,
+        "total": 9,
+        "sec": 1.0371840000152588,
+        "missed": []
+      },
+      {
+        "doc_id": "en_09_eg_scan",
+        "lang": "en",
+        "scan": true,
+        "hits": 9,
+        "total": 9,
+        "sec": 0.8912324999691918,
+        "missed": []
+      },
+      {
+        "doc_id": "en_10_ae_scan",
+        "lang": "en",
+        "scan": true,
+        "hits": 9,
+        "total": 9,
+        "sec": 0.8922911999979988,
+        "missed": []
+      }
+    ],
+    "vram_before_mib": 1563,
+    "vram_peak_mib": 1592
+  },
+  "qwen3.5:4b": {
+    "label": "Ollama (`qwen3.5:4b`)",
+    "records": [
+      {
+        "doc_id": "ar_01_eg_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 38.493510200001765,
+        "missed": [
+          "iban=EG380019000500000000263180002"
+        ]
+      },
+      {
+        "doc_id": "ar_02_eg_arabic_digits_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 6,
+        "total": 9,
+        "sec": 7.606260199972894,
+        "missed": [
+          "net=25000.00",
+          "vat=3500.00",
+          "total=28500.00"
+        ]
+      },
+      {
+        "doc_id": "ar_03_sa_clean",
+        "lang": "ar",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 6.385933500016108,
+        "missed": [
+          "iban=SA0380000000608010167519"
+        ]
+      },
+      {
+        "doc_id": "ar_04_eg_scan",
+        "lang": "ar",
+        "scan": true,
+        "hits": 5,
+        "total": 9,
+        "sec": 6.1143792000366375,
+        "missed": [
+          "net=15000.00",
+          "vat=2100.00",
+          "total=17100.00",
+          "iban=EG210003000400000000112233445"
+        ]
+      },
+      {
+        "doc_id": "ar_05_ae_scan",
+        "lang": "ar",
+        "scan": true,
+        "hits": 4,
+        "total": 9,
+        "sec": 5.9248125000158325,
+        "missed": [
+          "tax_id=100456789000003",
+          "currency=AED",
+          "net=3000.00",
+          "vat=150.00",
+          "total=3150.00"
+        ]
+      },
+      {
+        "doc_id": "en_06_eg_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 9,
+        "total": 9,
+        "sec": 6.677069899975322,
+        "missed": []
+      },
+      {
+        "doc_id": "en_07_sa_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 9,
+        "total": 9,
+        "sec": 6.679004699981306,
+        "missed": []
+      },
+      {
+        "doc_id": "en_08_ae_clean",
+        "lang": "en",
+        "scan": false,
+        "hits": 8,
+        "total": 9,
+        "sec": 6.903353600006085,
+        "missed": [
+          "tax_id=100998877600003"
+        ]
+      },
+      {
+        "doc_id": "en_09_eg_scan",
+        "lang": "en",
+        "scan": true,
+        "hits": 6,
+        "total": 9,
+        "sec": 6.022455999976955,
+        "missed": [
+          "net=32000.00",
+          "vat=4480.00",
+          "total=36480.00"
+        ]
+      },
+      {
+        "doc_id": "en_10_ae_scan",
+        "lang": "en",
+        "scan": true,
+        "hits": 6,
+        "total": 9,
+        "sec": 6.184221000003163,
+        "missed": [
+          "net=2600.00",
+          "vat=130.00",
+          "total=2730.00"
+        ]
+      }
+    ],
+    "vram_peak_mib": 5764
+  }
+}
