@@ -1,0 +1,54 @@
+{
+  "name": "Notify Slack for VeriLedger review",
+  "description": "Sends a fail-closed Slack alert to finance reviewers when an invoice enters EXCEPTION_REVIEW, linking directly to the VeriLedger Console with zero one-click approve buttons so every approval requires console login.",
+  "nodes": [
+    {
+      "id": "3d48f5cc-4ac6-4a05-9662-4ed04e8820aa",
+      "name": "On Review Alert Requested",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            { "name": "document_id", "type": "number" },
+            { "name": "correlation_id", "type": "string" },
+            { "name": "filename", "type": "string" },
+            { "name": "discrepancies_summary", "type": "string" },
+            { "name": "console_url", "type": "string" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f33d5c97-c470-4c87-ad91-c08a5c255886",
+      "name": "Post Slack Review Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [224, 0],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "authentication": "accessToken",
+        "select": "channel",
+        "channelId": { "__rl": true, "mode": "name", "value": "#ap-reviews" },
+        "messageType": "text",
+        "text": "={{ \":warning: *VeriLedger Review Required — Doc #\" + $json.document_id + \"*\\n\" + \"*File:* `\" + ($json.filename || \"invoice.pdf\") + \"`\\n\" + \"*Correlation ID:* `\" + ($json.correlation_id || \"n/a\") + \"`\\n\" + \"*Discrepancies:* \" + ($json.discrepancies_summary || \"Review required\") + \"\\n\" + \"*Review in Console:* \" + ($json.console_url || \"http://localhost:5173\") + \"/?doc=\" + $json.document_id + \"\\n\" + \"_Fail-closed: login required in Console — no one-click Slack approval buttons._\" }}",
+        "otherOptions": { "includeLinkToWorkflow": false, "mrkdwn": true }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "On Review Alert Requested": {
+      "main": [[{ "node": "Post Slack Review Alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "name": "Poll Google Drive for VeriLedger invoices",
+  "description": "Watches a Google Drive drop folder for newly uploaded PDF invoices, downloads each PDF binary, and forwards it to VeriLedger's Intake webhook for dual-reader validation.",
+  "nodes": [
+    {
+      "id": "2ca2f6ff-863e-4a85-928f-7c317b59d215",
+      "name": "Watch Drive Invoice Folder",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {
+        "pollTimes": {
+          "item": [{ "mode": "everyX", "value": 2, "unit": "minutes" }]
+        },
+        "authentication": "oAuth2",
+        "triggerOn": "specificFolder",
+        "event": "fileCreated",
+        "folderToWatch": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_DRIVE_FOLDER_ID"
+        }
+      }
+    },
+    {
+      "id": "7fb2c269-45da-4cee-b2c4-494becc9b65a",
+      "name": "Is PDF File?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [224, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "is-app-pdf",
+              "leftValue": "={{ $json.mimeType || \"\" }}",
+              "operator": { "type": "string", "operation": "equals" },
+              "rightValue": "application/pdf"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1446797b-af37-4f4d-b8b7-c50d50cf1640",
+      "name": "Download Invoice PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [448, 0],
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "authentication": "oAuth2",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Watch Drive Invoice Folder\").item.json.id }}"
+        },
+        "options": { "binaryPropertyName": "data" }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "20fe5914-52e1-4011-aff5-e6f609734e0f",
+      "name": "Forward Drive PDF to Intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [672, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/veriledger/intake",
+        "authentication": "none",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/pdf" },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{ \"gdrive-\" + $(\"Watch Drive Invoice Folder\").item.json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000,
+          "response": { "response": { "fullResponse": true, "neverError": true } }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Watch Drive Invoice Folder": {
+      "main": [[{ "node": "Is PDF File?", "type": "main", "index": 0 }]]
+    },
+    "Is PDF File?": {
+      "main": [[{ "node": "Download Invoice PDF", "type": "main", "index": 0 }]]
+    },
+    "Download Invoice PDF": {
+      "main": [[{ "node": "Forward Drive PDF to Intake", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}

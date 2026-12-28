@@ -154,6 +154,30 @@
         "width": 300,
         "height": 200
       }
+    },
+    {
+      "id": "a3f19070-2e88-4825-9333-1b012a98b6c1",
+      "name": "Notify Slack Reviewer",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [560, 280],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": { "__rl": true, "mode": "id", "value": "REPLACE_WITH_SLACK_SUBWORKFLOW_ID" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document_id": "={{ $(\"On Flagged Invoice\").item.json.document_id }}",
+            "correlation_id": "={{ $(\"On Flagged Invoice\").item.json.correlation_id }}",
+            "filename": "={{ $(\"On Flagged Invoice\").item.json.filename }}",
+            "discrepancies_summary": "={{ $(\"On Flagged Invoice\").item.json.discrepancies_summary }}",
+            "console_url": "={{ $(\"On Flagged Invoice\").item.json.console_url || \"http://localhost:5173\" }}"
+          }
+        },
+        "options": { "waitForSubWorkflow": false }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -164,6 +188,9 @@
       "main": [[{ "node": "Notify Reviewer with Console Link", "type": "main", "index": 0 }]]
     },
     "Notify Reviewer with Console Link": {
+      "main": [[{ "node": "Notify Slack Reviewer", "type": "main", "index": 0 }]]
+    },
+    "Notify Slack Reviewer": {
       "main": [[{ "node": "Wait for Console Decision (24h)", "type": "main", "index": 0 }]]
     },
     "Wait for Console Decision (24h)": {

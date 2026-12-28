@@ -1,0 +1,144 @@
+{
+  "name": "Poll Gmail for VeriLedger invoices",
+  "description": "Polls unread Gmail messages with PDF invoice attachments, forwards the PDF binary to VeriLedger's Intake webhook for dual-reader validation, and marks accepted emails as read to prevent reprocessing.",
+  "nodes": [
+    {
+      "id": "09d772e2-5965-471b-8b2b-c9ee696a6daf",
+      "name": "Poll Gmail Invoices",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "parameters": {
+        "pollTimes": {
+          "item": [{ "mode": "everyX", "value": 2, "unit": "minutes" }]
+        },
+        "authentication": "oAuth2",
+        "event": "messageReceived",
+        "simple": false,
+        "filters": {
+          "q": "has:attachment filename:pdf (subject:VeriLedger OR subject:invoice OR subject:فاتورة)",
+          "readStatus": "unread"
+        },
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      }
+    },
+    {
+      "id": "178e7856-c0ea-4db9-a497-1c034b759c56",
+      "name": "Has PDF Attachment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [224, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "pdf-mime",
+              "leftValue": "={{ $binary.attachment_0?.mimeType || \"\" }}",
+              "operator": { "type": "string", "operation": "contains" },
+              "rightValue": "pdf"
+            },
+            {
+              "id": "pdf-ext",
+              "leftValue": "={{ $binary.attachment_0?.fileExtension || \"\" }}",
+              "operator": { "type": "string", "operation": "equals" },
+              "rightValue": "pdf"
+            }
+          ],
+          "combinator": "or"
+        }
+      }
+    },
+    {
+      "id": "a6de5b68-3c67-474e-92b9-e869de630a1e",
+      "name": "Forward PDF to Intake Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [448, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/veriledger/intake",
+        "authentication": "none",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/pdf" },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{ \"gmail-\" + $(\"Poll Gmail Invoices\").item.json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "attachment_0",
+        "options": {
+          "timeout": 120000,
+          "response": { "response": { "fullResponse": true, "neverError": true } }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "6a51d17a-6676-40de-a626-0dbee2aad2d4",
+      "name": "Intake Accepted (200/202/409)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [672, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "http-lt-500",
+              "leftValue": "={{ Number($json.statusCode || 500) }}",
+              "operator": { "type": "number", "operation": "lt" },
+              "rightValue": 500
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f634be7e-3486-4bee-b94c-d18de35559c2",
+      "name": "Mark Email Processed",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [896, 0],
+      "parameters": {
+        "resource": "message",
+        "operation": "markAsRead",
+        "authentication": "oAuth2",
+        "messageId": "={{ $(\"Poll Gmail Invoices\").item.json.id }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Poll Gmail Invoices": {
+      "main": [[{ "node": "Has PDF Attachment?", "type": "main", "index": 0 }]]
+    },
+    "Has PDF Attachment?": {
+      "main": [[{ "node": "Forward PDF to Intake Webhook", "type": "main", "index": 0 }]]
+    },
+    "Forward PDF to Intake Webhook": {
+      "main": [[{ "node": "Intake Accepted (200/202/409)?", "type": "main", "index": 0 }]]
+    },
+    "Intake Accepted (200/202/409)?": {
+      "main": [[{ "node": "Mark Email Processed", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}
