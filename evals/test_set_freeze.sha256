@@ -1,0 +1,3 @@
+9a99fe2afba0b8cc7d3a87f4071887cfa6fe9ceb22f0feeada1513256cce71a6  evals/test_manifest.jsonl
+eaf5e469f09762c61ad91073bc66e5a99fb9893a4aedd917ffa515271e0dc84b  data/test/* (300 sorted PDFs)
+# count=300 clean=100 faulty=200 ar=150 en=150 seed=2026 layouts=TEST_EXECUTIVE_SPLIT,TEST_MINIMAL_STRIPE

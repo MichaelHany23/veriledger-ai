@@ -18,6 +18,7 @@ from app.core.security import (
     get_current_user,
     get_ingest_actor,
     require_admin,
+    require_service_key,
     verify_password,
 )
 from app.db.models import (
@@ -44,8 +45,10 @@ from app.schemas.api import (
     LedgerResponse,
     LoginRequest,
     LoginResponse,
+    MarkFailedRequest,
     POLineOut,
     PurchaseOrderOut,
+    RegisterResumeUrlRequest,
     ReleaseNumberRequest,
     ReverseEntryRequest,
     UserOut,
@@ -54,6 +57,11 @@ from app.schemas.api import (
 )
 from app.schemas.invoice import ExtractedInvoice
 from app.services.ingest import ingest_pdf_document
+from app.services.n8n_callback import (
+    ResumeURLError,
+    notify_n8n_decision,
+    validate_resume_url,
+)
 from app.services.pdf_intake import PDFValidationError
 from app.services.posting import (
     PostingError,
@@ -240,6 +248,71 @@ def release_rejected_invoice_number(
     }
 
 
+@router.post("/documents/{doc_id}/resume-url", tags=["documents"])
+def register_n8n_resume_url(
+    doc_id: int,
+    body: RegisterResumeUrlRequest,
+    actor: Actor = Depends(require_service_key),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """n8n service-key only: register a Wait-node resumeUrl on a document awaiting review."""
+    try:
+        clean_url = validate_resume_url(body.resume_url, settings=settings)
+    except ResumeURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    doc = db.scalar(select(Document).where(Document.id == doc_id))
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    doc.n8n_resume_url = clean_url
+    record_audit_event(
+        db,
+        correlation_id=doc.correlation_id,
+        entity_type="document",
+        entity_id=doc.id,
+        action="N8N_RESUME_URL_REGISTERED",
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        payload={"resume_url": clean_url},
+    )
+    db.commit()
+    return {"document_id": doc.id, "n8n_resume_url": doc.n8n_resume_url}
+
+
+@router.post("/documents/{doc_id}/mark-failed", tags=["documents"])
+def mark_document_failed(
+    doc_id: int,
+    body: MarkFailedRequest,
+    actor: Actor = Depends(require_service_key),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """n8n Error workflow callback: mark a document FAILED and log correlation ID."""
+    doc = db.scalar(select(Document).where(Document.id == doc_id))
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    if doc.state == "POSTED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot mark an already POSTED document as FAILED.",
+        )
+
+    doc.state = "FAILED"
+    record_audit_event(
+        db,
+        correlation_id=body.correlation_id or doc.correlation_id,
+        entity_type="document",
+        entity_id=doc.id,
+        action="N8N_WORKFLOW_FAILED",
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        payload={"error_message": body.error_message[:500]},
+    )
+    db.commit()
+    return {"document_id": doc.id, "state": doc.state, "correlation_id": doc.correlation_id}
+
+
 # ---------------------------------------------------------------------------
 # Exception Review Queue & Human Decisions
 # ---------------------------------------------------------------------------
@@ -291,6 +364,7 @@ def decide_exception(
     body: DecideExceptionRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> DecideExceptionResponse:
     """Human reviewer/admin approval or rejection of an EXCEPTION_REVIEW document."""
     doc = db.scalar(
@@ -370,11 +444,22 @@ def decide_exception(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
         db.commit()
+        resumed = notify_n8n_decision(
+            db,
+            doc=doc,
+            decision="APPROVED",
+            reason_code=body.reason_code or "MANUAL_OVERRIDE",
+            reason_text=body.reason_text.strip(),
+            decided_by_email=current_user.email,
+            journal_entry_number=je.entry_number,
+            settings=settings,
+        )
         return DecideExceptionResponse(
             document_id=doc.id,
             state=doc.state,
             decision="APPROVED",
             journal_entry_number=je.entry_number,
+            n8n_resumed=resumed,
         )
 
     # REJECTED path
@@ -408,11 +493,22 @@ def decide_exception(
         },
     )
     db.commit()
+    resumed = notify_n8n_decision(
+        db,
+        doc=doc,
+        decision="REJECTED",
+        reason_code=body.reason_code.strip(),
+        reason_text=(body.reason_text or "").strip() or None,
+        decided_by_email=current_user.email,
+        journal_entry_number=None,
+        settings=settings,
+    )
     return DecideExceptionResponse(
         document_id=doc.id,
         state=doc.state,
         decision="REJECTED",
         journal_entry_number=None,
+        n8n_resumed=resumed,
     )
 
 

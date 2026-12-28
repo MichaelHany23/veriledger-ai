@@ -192,6 +192,7 @@ class Document(Base):
     vat_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     total_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     number_released: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    n8n_resume_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(

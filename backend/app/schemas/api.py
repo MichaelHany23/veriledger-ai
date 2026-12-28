@@ -122,6 +122,7 @@ class DocumentDetailOut(BaseModel):
     vat_amount: Decimal | None = None
     total_amount: Decimal | None = None
     number_released: bool
+    n8n_resume_url: str | None = None
     created_at: datetime
     updated_at: datetime
     extractions: list[ExtractionOut] = Field(default_factory=list)
@@ -158,6 +159,16 @@ class DecideExceptionResponse(BaseModel):
     state: str
     decision: str
     journal_entry_number: str | None = None
+    n8n_resumed: bool = False
+
+
+class RegisterResumeUrlRequest(BaseModel):
+    resume_url: str
+
+
+class MarkFailedRequest(BaseModel):
+    correlation_id: str | None = None
+    error_message: str
 
 
 class ReleaseNumberRequest(BaseModel):

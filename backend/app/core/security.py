@@ -113,3 +113,16 @@ def get_ingest_actor(
 
     user = get_current_user(credentials=credentials, db=db, settings=settings)
     return Actor(user_id=user.id, email=user.email, role=user.role)
+
+
+def require_service_key(
+    x_service_key: str | None = Header(default=None, alias="X-Service-Key"),
+    settings: Settings = Depends(get_settings),
+) -> Actor:
+    """Require valid n8n X-Service-Key header for internal orchestration callbacks."""
+    if x_service_key is None or not hmac.compare_digest(x_service_key, settings.n8n_service_key):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid X-Service-Key is required.",
+        )
+    return Actor(user_id=None, email="n8n@service", role="service")

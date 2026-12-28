@@ -1,0 +1,183 @@
+{
+  "name": "Review VeriLedger flagged invoice",
+  "description": "Human-in-the-loop review sub-workflow: registers n8n Wait resume URL with FastAPI, notifies reviewer with console link, waits up to 24h, and reminds without ever auto-approving.",
+  "nodes": [
+    {
+      "id": "12f49f88-d1ae-4a98-b220-96370aae1b28",
+      "name": "On Flagged Invoice",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 96],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            { "name": "document_id", "type": "number" },
+            { "name": "correlation_id", "type": "string" },
+            { "name": "filename", "type": "string" },
+            { "name": "discrepancies_summary", "type": "string" },
+            { "name": "api_base_url", "type": "string" },
+            { "name": "console_url", "type": "string" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6342bc91-f152-40b8-9f57-e6d37149ce02",
+      "name": "Register Resume Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [224, 96],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"On Flagged Invoice\").item.json.api_base_url || \"http://localhost:8000/api/v1\" }}/documents/{{ $(\"On Flagged Invoice\").item.json.document_id }}/resume-url",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"resume_url\": $execution.resumeUrl } }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "474db2ba-9e43-4df4-a995-83581e3f1ff9",
+      "name": "Notify Reviewer with Console Link",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [448, 96],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "reviewer@example.com",
+        "subject": "=[VeriLedger Review] Action required: {{ $(\"On Flagged Invoice\").item.json.filename }} (Doc #{{ $(\"On Flagged Invoice\").item.json.document_id }})",
+        "emailType": "text",
+        "message": "=An invoice was flagged for human exception review (fail-closed — no payment has been posted).\n\nDocument ID: {{ $(\"On Flagged Invoice\").item.json.document_id }}\nCorrelation ID: {{ $(\"On Flagged Invoice\").item.json.correlation_id }}\nFile: {{ $(\"On Flagged Invoice\").item.json.filename }}\nDiscrepancies: {{ $(\"On Flagged Invoice\").item.json.discrepancies_summary }}\n\nReview and decide in VeriLedger Console (login required — no one-click email approvals):\n{{ $(\"On Flagged Invoice\").item.json.console_url || \"http://localhost:5173\" }}/?doc={{ $(\"On Flagged Invoice\").item.json.document_id }}",
+        "options": { "appendAttribution": false }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "458bb329-8569-4efb-bc31-e7aa19b832d5",
+      "name": "Wait for Console Decision (24h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [672, 96],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "responseCode": 200,
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours"
+      },
+      "webhookId": "4d32ac77-973d-449f-9d7e-9005e4855208"
+    },
+    {
+      "id": "4ed1920d-f733-46ad-b9c2-6a89e35ffbc6",
+      "name": "Decision Received?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [896, 96],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "has-decision",
+              "leftValue": "={{ $(\"Wait for Console Decision (24h)\").item.json.body?.decision || \"\" }}",
+              "operator": { "type": "string", "operation": "notEmpty" },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "5fcd8009-0ff7-4ff3-916c-6c98a67b794e",
+      "name": "Notify Decision Recorded",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [1120, 0],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "reviewer@example.com",
+        "subject": "=[VeriLedger {{ $(\"Wait for Console Decision (24h)\").item.json.body?.decision }}] Doc #{{ $(\"On Flagged Invoice\").item.json.document_id }}",
+        "emailType": "text",
+        "message": "=Reviewer decision recorded in VeriLedger.\n\nDocument ID: {{ $(\"On Flagged Invoice\").item.json.document_id }}\nDecision: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.decision }}\nFinal State: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.state }}\nDecided By: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.decided_by }}\nReason Code: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.reason_code || \"N/A\" }}\nReason: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.reason_text || \"N/A\" }}\nJournal Entry: {{ $(\"Wait for Console Decision (24h)\").item.json.body?.journal_entry_number || \"None\" }}",
+        "options": { "appendAttribution": false }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "a66524c4-29dd-448b-8904-0edf6a48593e",
+      "name": "Send 24h Reminder (Never Auto-Approve)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [1120, 192],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "reviewer@example.com",
+        "subject": "=[VeriLedger 24h REMINDER] Pending Review: Doc #{{ $(\"On Flagged Invoice\").item.json.document_id }}",
+        "emailType": "text",
+        "message": "=REMINDER: Flagged invoice has been awaiting review for 24 hours.\nVeriLedger NEVER auto-approves on timeout — a logged-in reviewer must decide in the console.\n\nDocument ID: {{ $(\"On Flagged Invoice\").item.json.document_id }}\nFile: {{ $(\"On Flagged Invoice\").item.json.filename }}\nDiscrepancies: {{ $(\"On Flagged Invoice\").item.json.discrepancies_summary }}\nConsole: {{ $(\"On Flagged Invoice\").item.json.console_url || \"http://localhost:5173\" }}/?doc={{ $(\"On Flagged Invoice\").item.json.document_id }}",
+        "options": { "appendAttribution": false }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "b709d151-9b26-4820-8d11-7524f75d1a9b",
+      "name": "Fail-Closed 24h Wait Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [616, -48],
+      "parameters": {
+        "content": "### Fail-Closed 24h Wait\nResumes via FastAPI callback after console login; 24h timeout sends a reminder and never auto-approves.",
+        "color": 4,
+        "width": 300,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "On Flagged Invoice": {
+      "main": [[{ "node": "Register Resume Callback", "type": "main", "index": 0 }]]
+    },
+    "Register Resume Callback": {
+      "main": [[{ "node": "Notify Reviewer with Console Link", "type": "main", "index": 0 }]]
+    },
+    "Notify Reviewer with Console Link": {
+      "main": [[{ "node": "Wait for Console Decision (24h)", "type": "main", "index": 0 }]]
+    },
+    "Wait for Console Decision (24h)": {
+      "main": [[{ "node": "Decision Received?", "type": "main", "index": 0 }]]
+    },
+    "Decision Received?": {
+      "main": [
+        [{ "node": "Notify Decision Recorded", "type": "main", "index": 0 }],
+        [{ "node": "Send 24h Reminder (Never Auto-Approve)", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}

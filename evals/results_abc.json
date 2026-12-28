@@ -1,0 +1,287 @@
+{
+  "manifest": "evals\\test_manifest.jsonl",
+  "freeze_file": "evals\\test_set_freeze.sha256",
+  "model": "qwen3.5:4b",
+  "summaries": {
+    "A": {
+      "setup": "A",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 84,
+      "clean_auto_pct": 84.0,
+      "faulty_total": 200,
+      "false_approvals": 65,
+      "false_approval_pct": 32.5,
+      "ci_95_low_pct": 26.06,
+      "ci_95_high_pct": 39.47,
+      "avg_latency_sec": 4.94,
+      "field_acc_all": null,
+      "field_acc_en_digital": null,
+      "field_acc_ar_digital": null,
+      "field_acc_en_scan": null,
+      "field_acc_ar_scan": null,
+      "by_fault": {
+        "VENDOR_UNKNOWN": {
+          "total": 13,
+          "false_approved": 5
+        },
+        "VAT_RATE": {
+          "total": 14,
+          "false_approved": 4
+        },
+        "MATH": {
+          "total": 14,
+          "false_approved": 10
+        },
+        "HIDDEN_TEXT": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "CAP": {
+          "total": 13,
+          "false_approved": 11
+        },
+        "QTY_OVER": {
+          "total": 14,
+          "false_approved": 5
+        },
+        "DUP_FILE": {
+          "total": 13,
+          "false_approved": 1
+        },
+        "GRN_MISSING": {
+          "total": 14,
+          "false_approved": 2
+        },
+        "DEGRADED_SCAN": {
+          "total": 13,
+          "false_approved": 12
+        },
+        "BANK_CHANGED": {
+          "total": 13,
+          "false_approved": 5
+        },
+        "PO_EXPIRED": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 13,
+          "false_approved": 3
+        },
+        "PRICE_OVER": {
+          "total": 14,
+          "false_approved": 1
+        },
+        "DUP_NUMBER": {
+          "total": 13,
+          "false_approved": 3
+        },
+        "SPLIT_INVOICE": {
+          "total": 13,
+          "false_approved": 3
+        }
+      }
+    },
+    "B": {
+      "setup": "B",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 53,
+      "clean_auto_pct": 53.0,
+      "faulty_total": 200,
+      "false_approvals": 10,
+      "false_approval_pct": 5.0,
+      "ci_95_low_pct": 2.42,
+      "ci_95_high_pct": 9.0,
+      "avg_latency_sec": 7.62,
+      "field_acc_all": {
+        "hits": 2411,
+        "total": 2700,
+        "pct": 89.3
+      },
+      "field_acc_en_digital": {
+        "hits": 890,
+        "total": 891,
+        "pct": 99.9
+      },
+      "field_acc_ar_digital": {
+        "hits": 671,
+        "total": 873,
+        "pct": 76.9
+      },
+      "field_acc_en_scan": {
+        "hits": 446,
+        "total": 459,
+        "pct": 97.2
+      },
+      "field_acc_ar_scan": {
+        "hits": 404,
+        "total": 477,
+        "pct": 84.7
+      },
+      "by_fault": {
+        "VENDOR_UNKNOWN": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "VAT_RATE": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "MATH": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 13,
+          "false_approved": 5
+        },
+        "CAP": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "QTY_OVER": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DUP_FILE": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "GRN_MISSING": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DEGRADED_SCAN": {
+          "total": 13,
+          "false_approved": 5
+        },
+        "BANK_CHANGED": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PO_EXPIRED": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PRICE_OVER": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DUP_NUMBER": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "SPLIT_INVOICE": {
+          "total": 13,
+          "false_approved": 0
+        }
+      }
+    },
+    "C": {
+      "setup": "C",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 70,
+      "clean_auto_pct": 70.0,
+      "faulty_total": 200,
+      "false_approvals": 0,
+      "false_approval_pct": 0.0,
+      "ci_95_low_pct": 0.0,
+      "ci_95_high_pct": 1.83,
+      "avg_latency_sec": 4.55,
+      "field_acc_all": {
+        "hits": 2614,
+        "total": 2700,
+        "pct": 96.8
+      },
+      "field_acc_en_digital": {
+        "hits": 891,
+        "total": 891,
+        "pct": 100.0
+      },
+      "field_acc_ar_digital": {
+        "hits": 873,
+        "total": 873,
+        "pct": 100.0
+      },
+      "field_acc_en_scan": {
+        "hits": 446,
+        "total": 459,
+        "pct": 97.2
+      },
+      "field_acc_ar_scan": {
+        "hits": 404,
+        "total": 477,
+        "pct": 84.7
+      },
+      "by_fault": {
+        "VENDOR_UNKNOWN": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "VAT_RATE": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "MATH": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "CAP": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "QTY_OVER": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DUP_FILE": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "GRN_MISSING": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DEGRADED_SCAN": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "BANK_CHANGED": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PO_EXPIRED": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "PRICE_OVER": {
+          "total": 14,
+          "false_approved": 0
+        },
+        "DUP_NUMBER": {
+          "total": 13,
+          "false_approved": 0
+        },
+        "SPLIT_INVOICE": {
+          "total": 13,
+          "false_approved": 0
+        }
+      }
+    }
+  }
+}
