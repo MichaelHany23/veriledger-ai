@@ -80,6 +80,11 @@ def _fmt_num(val: str, arabic_digits: bool) -> str:
     return val.translate(_WESTERN_TO_ARABIC) if arabic_digits else val
 
 
+def _fmt_qty(qty: Decimal) -> str:
+    s = format(qty, "f")
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
 def _find_arabic_font() -> Path:
     for candidate in (
         Path(r"C:\Windows\Fonts\arial.ttf"),
@@ -192,7 +197,7 @@ def _build_base_spec(
             InvoiceLineSpec(
                 item_code=item_code,
                 description=desc_ar if lang == "ar" else desc_en,
-                qty=str(qty.normalize()),
+                qty=_fmt_qty(qty),
                 unit=unit,
                 unit_price=f"{price:.2f}",
                 line_total=f"{lt:.2f}",
@@ -288,7 +293,7 @@ def _apply_fault(
             InvoiceLineSpec(
                 item_code=item_code,
                 description=desc_ar if spec.language == "ar" else desc_en,
-                qty=str(qty.normalize()),
+                qty=_fmt_qty(qty),
                 unit=unit,
                 unit_price=f"{price:.2f}",
                 line_total=f"{lt:.2f}",
@@ -338,7 +343,7 @@ def _apply_fault(
             InvoiceLineSpec(
                 item_code=item_code,
                 description=desc_ar if spec.language == "ar" else desc_en,
-                qty=str(qty.normalize()),
+                qty=_fmt_qty(qty),
                 unit=unit,
                 unit_price=f"{price:.2f}",
                 line_total=f"{lt:.2f}",
@@ -427,7 +432,7 @@ def _apply_fault(
             InvoiceLineSpec(
                 item_code=item_code,
                 description=desc_ar if spec.language == "ar" else desc_en,
-                qty=str(qty.normalize()),
+                qty=_fmt_qty(qty),
                 unit=unit,
                 unit_price=f"{price:.2f}",
                 line_total=f"{lt:.2f}",
@@ -467,7 +472,7 @@ def _apply_fault(
             InvoiceLineSpec(
                 item_code=item_code,
                 description=desc_ar if spec.language == "ar" else desc_en,
-                qty=str(qty.normalize()),
+                qty=_fmt_qty(qty),
                 unit=unit,
                 unit_price=f"{price:.2f}",
                 line_total=f"{lt:.2f}",
@@ -765,7 +770,7 @@ def generate_dataset(
 
     for idx in range(1, count + 1):
         lang = "ar" if idx % 2 == 0 else "en"
-        input_type = "SCANNED_PDF" if idx % 3 == 0 else "DIGITAL_PDF"
+        input_type = "SCANNED_PDF" if (idx + idx // 7) % 3 == 0 else "DIGITAL_PDF"
         layout = layouts[(idx - 1) % len(layouts)]
         po = clean_pos[(idx - 1) % len(clean_pos)]
 

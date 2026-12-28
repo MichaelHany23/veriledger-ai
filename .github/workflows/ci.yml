@@ -7,24 +7,78 @@ on:
     branches: [main]
 
 jobs:
-  backend:
+  backend-unit-and-e2e:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install dependencies
+      - name: Install OCR and Arabic font system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr \
+            tesseract-ocr-eng \
+            tesseract-ocr-ara \
+            fonts-dejavu-core
+      - name: Install Python dependencies
+        working-directory: backend
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Lint with ruff
-        run: ruff check .
-      - name: Run pytest
-        run: pytest -q
+      - name: Lint entire Python codebase with ruff
+        run: ruff check backend evals spikes n8n scripts
+      - name: Run unit and end-to-end API tests
+        working-directory: backend
+        run: pytest -q --ignore=tests/test_postgres_integration.py
+
+  backend-postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env:
+          POSTGRES_USER: veriledger
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: veriledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U veriledger -d veriledger"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql+psycopg://veriledger:ci_test_password@localhost:5432/veriledger
+      TEST_POSTGRES_URL: postgresql+psycopg://veriledger:ci_test_password@localhost:5432/veriledger
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install OCR and Arabic font system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr \
+            tesseract-ocr-eng \
+            tesseract-ocr-ara \
+            fonts-dejavu-core
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run Alembic migrations and verify idempotent seed
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed
+      - name: Run PostgreSQL immutability & concurrency race tests
+        working-directory: backend
+        run: pytest tests/test_postgres_integration.py -q
 
   frontend:
     runs-on: ubuntu-latest
@@ -43,12 +97,14 @@ jobs:
           npm run typecheck
           npm run build
 
-  n8n-validate:
+  security-and-n8n:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Scan repository for leaked secrets and forbidden files
+        run: python scripts/check_repo_secrets.py
       - name: Validate n8n workflow JSON and secrets
         run: python n8n/validate_workflows.py
