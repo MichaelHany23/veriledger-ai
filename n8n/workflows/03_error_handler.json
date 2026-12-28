@@ -1,0 +1,96 @@
+{
+  "name": "Handle VeriLedger workflow errors",
+  "description": "Shared fail-closed error handler for VeriLedger workflows: alerts the operator with correlation ID and marks impacted documents FAILED in FastAPI.",
+  "nodes": [
+    {
+      "id": "25e72460-0cd6-4169-a8d5-3d2ac422b4f4",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 96],
+      "parameters": {}
+    },
+    {
+      "id": "d60f5bcd-494d-4dd1-8521-21753f1fde1d",
+      "name": "Send Failure Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [224, 0],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "ops@example.com",
+        "subject": "=[VeriLedger ERROR] {{ $(\"On Workflow Error\").item.json.workflow?.name || \"Workflow\" }} failed",
+        "emailType": "text",
+        "message": "=VeriLedger workflow execution failed (fail-closed — no invoice was auto-approved).\n\nWorkflow: {{ $(\"On Workflow Error\").item.json.workflow?.name || \"Unknown\" }}\nExecution / Correlation ID: {{ $(\"On Workflow Error\").item.json.execution?.id || \"N/A\" }}\nLast Node: {{ $(\"On Workflow Error\").item.json.execution?.lastNodeExecuted || \"N/A\" }}\nError: {{ $(\"On Workflow Error\").item.json.execution?.error?.message || \"Unknown error\" }}\nExecution URL: {{ $(\"On Workflow Error\").item.json.execution?.url || \"N/A\" }}",
+        "options": { "appendAttribution": false }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "26881dec-f32a-4c1c-8d39-b83266596419",
+      "name": "Has Document ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [224, 192],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "doc-id-present",
+              "leftValue": "={{ $(\"On Workflow Error\").item.json.execution?.error?.context?.document_id || \"\" }}",
+              "operator": { "type": "string", "operation": "notEmpty" },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f59059f8-f4c0-4057-8b55-9551181b727a",
+      "name": "Mark Document Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [448, 192],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:8000/api/v1/documents/{{ $(\"On Workflow Error\").item.json.execution?.error?.context?.document_id }}/mark-failed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"correlation_id\": $(\"On Workflow Error\").item.json.execution?.id || \"unknown\", \"error_message\": $(\"On Workflow Error\").item.json.execution?.error?.message || \"Workflow failed\" } }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [
+        [
+          { "node": "Send Failure Alert Email", "type": "main", "index": 0 },
+          { "node": "Has Document ID?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Has Document ID?": {
+      "main": [[{ "node": "Mark Document Failed", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}

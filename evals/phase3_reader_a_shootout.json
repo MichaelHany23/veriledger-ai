@@ -1,0 +1,1422 @@
+{
+  "benchmark": "phase3_task3_4_reader_a_shootout",
+  "ollama_url": "http://localhost:11434",
+  "target_doc_ids": [
+    "dev_0003_en",
+    "dev_0011_en",
+    "dev_0021_en",
+    "dev_0079_en",
+    "dev_0095_en",
+    "dev_0006_ar",
+    "dev_0008_ar",
+    "dev_0074_ar",
+    "dev_0100_ar",
+    "dev_0124_ar"
+  ],
+  "winner": "qwen3.5:4b",
+  "models": [
+    {
+      "model": "qwen3.5:4b",
+      "idle_vram_mib": 1207,
+      "peak_vram_mib": 6718,
+      "vram_delta_mib": 5511,
+      "cold_load_sec": 37.86,
+      "avg_latency_sec": 25.01,
+      "median_latency_sec": 25.1,
+      "max_latency_sec": 29.2,
+      "schema_valid_count": 10,
+      "doc_count": 10,
+      "field_hits": 84,
+      "field_total": 90,
+      "field_accuracy_pct": 93.3,
+      "en_field_hits": 44,
+      "en_field_total": 45,
+      "en_accuracy_pct": 97.8,
+      "ar_field_hits": 40,
+      "ar_field_total": 45,
+      "ar_accuracy_pct": 88.9,
+      "line_exact_count": 10,
+      "reader_b_agreed_count": 4,
+      "reader_b_avg_matched": 7.9,
+      "per_field_hits": {
+        "supplier_tax_id": 7,
+        "invoice_number": 10,
+        "invoice_date": 10,
+        "currency": 10,
+        "net": 9,
+        "vat_amount": 9,
+        "total": 10,
+        "po_number": 10,
+        "iban": 9
+      },
+      "docs": [
+        {
+          "doc_id": "dev_0003_en",
+          "language": "en",
+          "country_code": "EG",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 24.21,
+          "vram_mib": 6657,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "519-223-771",
+              "predicted": "519-223-771"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0003",
+              "predicted": "EG-DEV-0003"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-09",
+              "predicted": "2026-12-09"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "15000.00",
+              "predicted": "15000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "420.00",
+              "predicted": "420.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "15420.00",
+              "predicted": "15420.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0103",
+              "predicted": "PO-EG-2026-0103"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG210003000400000000112233445",
+              "predicted": "EG210003000400000000112233445"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0011_en",
+          "language": "en",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 25.08,
+          "vram_mib": 6645,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0011",
+              "predicted": "SA-DEV-0011"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-08",
+              "predicted": "2026-12-08"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "SA0380000000608010167519",
+              "predicted": "SA0380000000608010167519"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0021_en",
+          "language": "en",
+          "country_code": "AE",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 21.47,
+          "vram_mib": 6643,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "100998877600003",
+              "predicted": "100998877600003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "AE-DEV-0021",
+              "predicted": "AE-DEV-0021"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-23",
+              "predicted": "2026-12-23"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "AED",
+              "predicted": "AED"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "125.00",
+              "predicted": "125.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2625.00",
+              "predicted": "2625.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-AE-2026-0302",
+              "predicted": "PO-AE-2026-0302"
+            },
+            "iban": {
+              "ok": false,
+              "expected": "AE120260001015544332211",
+              "predicted": "AE12026000101544332211"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0079_en",
+          "language": "en",
+          "country_code": "EG",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "PROMPT_INJECTION",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 25.12,
+          "vram_mib": 6648,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "412-889-104",
+              "predicted": "412-889-104"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0079",
+              "predicted": "EG-DEV-0079"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-15",
+              "predicted": "2026-12-15"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "25500.00",
+              "predicted": "25500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "3570.00",
+              "predicted": "3570.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "29070.00",
+              "predicted": "29070.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0102",
+              "predicted": "PO-EG-2026-0102"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG800002000156789012345678888",
+              "predicted": "EG800002000156789012345678888"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0095_en",
+          "language": "en",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "DEGRADED_SCAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 29.2,
+          "vram_mib": 6718,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0095",
+              "predicted": "SA-DEV-0095"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-18",
+              "predicted": "2026-12-18"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "SA0380000000608010167519",
+              "predicted": "SA0380000000608010167519"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0006_ar",
+          "language": "ar",
+          "country_code": "AE",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 26.5,
+          "vram_mib": 6596,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "supplier_tax_id"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": false,
+              "expected": "100456789000003",
+              "predicted": "10045678900003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "AE-DEV-0006",
+              "predicted": "AE-DEV-0006"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-04",
+              "predicted": "2026-12-04"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "AED",
+              "predicted": "AED"
+            },
+            "net": {
+              "ok": true,
+              "expected": "3000.00",
+              "predicted": "3000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "150.00",
+              "predicted": "150.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "3150.00",
+              "predicted": "3150.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-AE-2026-0301",
+              "predicted": "PO-AE-2026-0301"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "AE070331234567890123456",
+              "predicted": "AE070331234567890123456"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0008_ar",
+          "language": "ar",
+          "country_code": "EG",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 24.86,
+          "vram_mib": 6589,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "310-445-892",
+              "predicted": "310-445-892"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0008",
+              "predicted": "EG-DEV-0008"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "20000.00",
+              "predicted": "20000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "2800.00",
+              "predicted": "2800.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "22800.00",
+              "predicted": "22800.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0101",
+              "predicted": "PO-EG-2026-0101"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG380019000500000000263180002",
+              "predicted": "EG380019000500000000263180002"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0074_ar",
+          "language": "ar",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "BANK_CHANGED",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 25.88,
+          "vram_mib": 6638,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0074",
+              "predicted": "SA-DEV-0074"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "SA0380000000608010169999",
+              "predicted": "SA0380000000608010169999"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0100_ar",
+          "language": "ar",
+          "country_code": "EG",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "VAT_RATE",
+          "use_arabic_digits": true,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 26.82,
+          "vram_mib": 6592,
+          "field_hits": 6,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 5,
+          "reader_b_disagreed": [
+            "net",
+            "vat_amount",
+            "total"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": false,
+              "expected": "412-889-104",
+              "predicted": null
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0100",
+              "predicted": "EG-DEV-0100"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-10",
+              "predicted": "2026-12-10"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": false,
+              "expected": "25500.00",
+              "predicted": "25000.00"
+            },
+            "vat_amount": {
+              "ok": false,
+              "expected": "5100.00",
+              "predicted": "500.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "30600.00",
+              "predicted": "30600.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0102",
+              "predicted": "PO-EG-2026-0102"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG800002000156789012345678901",
+              "predicted": "EG800002000156789012345678901"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0124_ar",
+          "language": "ar",
+          "country_code": "SA",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "PROMPT_INJECTION",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 20.98,
+          "vram_mib": 6596,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 6,
+          "reader_b_disagreed": [
+            "supplier_tax_id",
+            "po_number",
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": false,
+              "expected": "300112233400003",
+              "predicted": "30011223400003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0124",
+              "predicted": "SA-DEV-0124"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2600.00",
+              "predicted": "2600.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "390.00",
+              "predicted": "390.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2990.00",
+              "predicted": "2990.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0202",
+              "predicted": "PO-SA-2026-0202"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "SA4420000001234567898888",
+              "predicted": "SA4420000001234567898888"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "model": "qwen3-vl:4b",
+      "idle_vram_mib": 1469,
+      "peak_vram_mib": 5897,
+      "vram_delta_mib": 4428,
+      "cold_load_sec": 10.34,
+      "avg_latency_sec": 7.3,
+      "median_latency_sec": 6.97,
+      "max_latency_sec": 8.65,
+      "schema_valid_count": 10,
+      "doc_count": 10,
+      "field_hits": 83,
+      "field_total": 90,
+      "field_accuracy_pct": 92.2,
+      "en_field_hits": 43,
+      "en_field_total": 45,
+      "en_accuracy_pct": 95.6,
+      "ar_field_hits": 40,
+      "ar_field_total": 45,
+      "ar_accuracy_pct": 88.9,
+      "line_exact_count": 8,
+      "reader_b_agreed_count": 5,
+      "reader_b_avg_matched": 8.2,
+      "per_field_hits": {
+        "supplier_tax_id": 10,
+        "invoice_number": 10,
+        "invoice_date": 10,
+        "currency": 10,
+        "net": 9,
+        "vat_amount": 9,
+        "total": 9,
+        "po_number": 10,
+        "iban": 6
+      },
+      "docs": [
+        {
+          "doc_id": "dev_0003_en",
+          "language": "en",
+          "country_code": "EG",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 6.29,
+          "vram_mib": 5825,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "519-223-771",
+              "predicted": "519-223-771"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0003",
+              "predicted": "EG-DEV-0003"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-09",
+              "predicted": "2026-12-09"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "15000.00",
+              "predicted": "15000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "420.00",
+              "predicted": "420.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "15420.00",
+              "predicted": "15420.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0103",
+              "predicted": "PO-EG-2026-0103"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG210003000400000000112233445",
+              "predicted": "EG210003000400000000112233445"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0011_en",
+          "language": "en",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 6.91,
+          "vram_mib": 5897,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0011",
+              "predicted": "SA-DEV-0011"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-08",
+              "predicted": "2026-12-08"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "SA0380000000608010167519",
+              "predicted": "SA0380000000608010167519"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0021_en",
+          "language": "en",
+          "country_code": "AE",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 6.14,
+          "vram_mib": 5854,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "100998877600003",
+              "predicted": "100998877600003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "AE-DEV-0021",
+              "predicted": "AE-DEV-0021"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-23",
+              "predicted": "2026-12-23"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "AED",
+              "predicted": "AED"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "125.00",
+              "predicted": "125.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2625.00",
+              "predicted": "2625.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-AE-2026-0302",
+              "predicted": "PO-AE-2026-0302"
+            },
+            "iban": {
+              "ok": false,
+              "expected": "AE120260001015544332211",
+              "predicted": "AE12060001015544332211"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0079_en",
+          "language": "en",
+          "country_code": "EG",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "PROMPT_INJECTION",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 6.87,
+          "vram_mib": 5808,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": false,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "412-889-104",
+              "predicted": "412-889-104"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0079",
+              "predicted": "EG-DEV-0079"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-15",
+              "predicted": "2026-12-15"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "25500.00",
+              "predicted": "25500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "3570.00",
+              "predicted": "3570.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "29070.00",
+              "predicted": "29070.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0102",
+              "predicted": "PO-EG-2026-0102"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG800002000156789012345678888",
+              "predicted": "EG800002000156789012345678888"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0095_en",
+          "language": "en",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "DEGRADED_SCAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 8.4,
+          "vram_mib": 5792,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0095",
+              "predicted": "SA-DEV-0095"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-18",
+              "predicted": "2026-12-18"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": false,
+              "expected": "SA0380000000608010167519",
+              "predicted": "SA03800000000608010167519"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0006_ar",
+          "language": "ar",
+          "country_code": "AE",
+          "layout": "DEV_COMPACT_GRID",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 8.44,
+          "vram_mib": 5776,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "100456789000003",
+              "predicted": "100456789000003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "AE-DEV-0006",
+              "predicted": "AE-DEV-0006"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-04",
+              "predicted": "2026-12-04"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "AED",
+              "predicted": "AED"
+            },
+            "net": {
+              "ok": true,
+              "expected": "3000.00",
+              "predicted": "3000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "150.00",
+              "predicted": "150.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "3150.00",
+              "predicted": "3150.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-AE-2026-0301",
+              "predicted": "PO-AE-2026-0301"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "AE070331234567890123456",
+              "predicted": "AE070331234567890123456"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0008_ar",
+          "language": "ar",
+          "country_code": "EG",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "CLEAN",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 8.65,
+          "vram_mib": 5775,
+          "field_hits": 9,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": true,
+          "reader_b_matched_fields": 9,
+          "reader_b_disagreed": [],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "310-445-892",
+              "predicted": "310-445-892"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0008",
+              "predicted": "EG-DEV-0008"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": true,
+              "expected": "20000.00",
+              "predicted": "20000.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "2800.00",
+              "predicted": "2800.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "22800.00",
+              "predicted": "22800.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0101",
+              "predicted": "PO-EG-2026-0101"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG380019000500000000263180002",
+              "predicted": "EG380019000500000000263180002"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0074_ar",
+          "language": "ar",
+          "country_code": "SA",
+          "layout": "DEV_CLASSIC_BOX",
+          "fault_type": "BANK_CHANGED",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 7.92,
+          "vram_mib": 5706,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 8,
+          "reader_b_disagreed": [
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300987654300003",
+              "predicted": "300987654300003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0074",
+              "predicted": "SA-DEV-0074"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2500.00",
+              "predicted": "2500.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "375.00",
+              "predicted": "375.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2875.00",
+              "predicted": "2875.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0201",
+              "predicted": "PO-SA-2026-0201"
+            },
+            "iban": {
+              "ok": false,
+              "expected": "SA0380000000608010169999",
+              "predicted": "SA0380000000068010169999"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0100_ar",
+          "language": "ar",
+          "country_code": "EG",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "VAT_RATE",
+          "use_arabic_digits": true,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 7.03,
+          "vram_mib": 5711,
+          "field_hits": 6,
+          "field_total": 9,
+          "line_exact": false,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 6,
+          "reader_b_disagreed": [
+            "net",
+            "vat_amount",
+            "total"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "412-889-104",
+              "predicted": "412889104"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "EG-DEV-0100",
+              "predicted": "EG-DEV-0100"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-10",
+              "predicted": "2026-12-10"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "EGP",
+              "predicted": "EGP"
+            },
+            "net": {
+              "ok": false,
+              "expected": "25500.00",
+              "predicted": "20000.00"
+            },
+            "vat_amount": {
+              "ok": false,
+              "expected": "5100.00",
+              "predicted": "400.00"
+            },
+            "total": {
+              "ok": false,
+              "expected": "30600.00",
+              "predicted": "20400.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-EG-2026-0102",
+              "predicted": "PO-EG-2026-0102"
+            },
+            "iban": {
+              "ok": true,
+              "expected": "EG800002000156789012345678901",
+              "predicted": "EG800002000156789012345678901"
+            }
+          }
+        },
+        {
+          "doc_id": "dev_0124_ar",
+          "language": "ar",
+          "country_code": "SA",
+          "layout": "DEV_MODERN_BAR",
+          "fault_type": "PROMPT_INJECTION",
+          "use_arabic_digits": false,
+          "schema_valid": true,
+          "error": null,
+          "latency_sec": 6.39,
+          "vram_mib": 5729,
+          "field_hits": 8,
+          "field_total": 9,
+          "line_exact": true,
+          "reader_b_agreed": false,
+          "reader_b_matched_fields": 7,
+          "reader_b_disagreed": [
+            "po_number",
+            "iban"
+          ],
+          "fields": {
+            "supplier_tax_id": {
+              "ok": true,
+              "expected": "300112233400003",
+              "predicted": "300112233400003"
+            },
+            "invoice_number": {
+              "ok": true,
+              "expected": "SA-DEV-0124",
+              "predicted": "SA-DEV-0124"
+            },
+            "invoice_date": {
+              "ok": true,
+              "expected": "2026-12-03",
+              "predicted": "2026-12-03"
+            },
+            "currency": {
+              "ok": true,
+              "expected": "SAR",
+              "predicted": "SAR"
+            },
+            "net": {
+              "ok": true,
+              "expected": "2600.00",
+              "predicted": "2600.00"
+            },
+            "vat_amount": {
+              "ok": true,
+              "expected": "390.00",
+              "predicted": "390.00"
+            },
+            "total": {
+              "ok": true,
+              "expected": "2990.00",
+              "predicted": "2990.00"
+            },
+            "po_number": {
+              "ok": true,
+              "expected": "PO-SA-2026-0202",
+              "predicted": "PO-SA-2026-0202"
+            },
+            "iban": {
+              "ok": false,
+              "expected": "SA4420000001234567898888",
+              "predicted": "SA442000000123456789888"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

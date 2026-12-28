@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -12,6 +13,7 @@ from app.schemas.invoice import ExtractedInvoice, ReaderOutput
 from app.services.pdf_intake import PDFValidationError, validate_and_fingerprint_pdf
 from app.services.readers import (
     extract_reader_a_digital,
+    extract_reader_a_scan,
     extract_reader_b_ocr,
     verify_reader_agreement,
 )
@@ -119,3 +121,33 @@ def test_agreement_fails_closed_on_missing_or_mismatched_field() -> None:
     assert report.agreed is False
     assert "iban" in report.missing_fields
     assert any(d.field_name == "total" for d in report.disagreed_fields)
+
+
+def test_extract_reader_a_scan_falls_back_to_thinking_field() -> None:
+    """Handle Ollama models (e.g. qwen3-vl:4b) that place JSON in message.thinking."""
+    fake_json = (
+        '{"supplier_name": "Acme", "supplier_tax_id": "310-445-892", '
+        '"invoice_number": "INV-1", "invoice_date": "2026-12-10", "due_date": null, '
+        '"currency": "EGP", "po_number": "PO-1", "iban": "EG123", '
+        '"net": 100.0, "vat_rate": 14, "vat_amount": 14.0, "total": 114.0, "lines": []}'
+    )
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = {"message": {"content": "", "thinking": fake_json}}
+
+    with (
+        patch("app.services.readers.render_pdf_pages_to_images") as mock_render,
+        patch("app.services.readers.httpx.Client") as mock_client_cls,
+    ):
+        from PIL import Image
+
+        mock_render.return_value = [Image.new("RGB", (64, 64), "white")]
+        mock_client = mock_client_cls.return_value.__enter__.return_value
+        mock_client.post.return_value = mock_resp
+
+        out = extract_reader_a_scan(b"%PDF-1.4 fake", model_name="qwen3-vl:4b")
+
+    assert out.error is None
+    assert out.parsed is not None
+    assert out.parsed.invoice_number == "INV-1"
+    assert out.parsed.total == Decimal("114.00")

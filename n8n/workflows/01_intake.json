@@ -1,0 +1,272 @@
+{
+  "name": "Ingest VeriLedger invoice",
+  "description": "VeriLedger invoice intake API webhook: forwards uploaded PDFs to FastAPI for dual-reader validation, then branches on deterministic verdict (200 Posted, 202 Review sub-workflow, 409 Duplicate, or 5xx fail-closed).",
+  "nodes": [
+    {
+      "id": "e3855084-cba4-4b25-bf70-9ecf276a19a7",
+      "name": "Receive Invoice PDF Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 400],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "veriledger/intake",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryData": true,
+          "binaryPropertyName": "data"
+        }
+      },
+      "webhookId": "30ad22c9-5eaf-4416-ab6f-a86ba02dde0a"
+    },
+    {
+      "id": "341a45fa-ea27-4338-9859-385ebd0aa450",
+      "name": "Ingest PDF via FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [224, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/v1/documents/ingest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{ $(\"Receive Invoice PDF Webhook\").item.json.headers?.[\"x-correlation-id\"] || $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "395d82b6-15cf-412e-9ae4-41063f2be399",
+      "name": "Respond Ingest Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [448, 512],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"ingest_failed\", \"message\": $json.error?.message || $json.message || \"FastAPI ingest failed (fail-closed)\", \"correlation_id\": $(\"Receive Invoice PDF Webhook\").item.json.headers?.[\"x-correlation-id\"] || $execution.id } }}",
+        "options": {
+          "responseCode": "={{ (() => { const code = Number($json.error?.status || $json.error?.httpCode || $json.httpCode || 502); return code >= 400 && code < 600 ? code : 502; })() }}"
+        }
+      }
+    },
+    {
+      "id": "6bdcf289-20aa-4cae-ab38-ec1c13407113",
+      "name": "Route by Deterministic Verdict",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [448, 256],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "AUTO_APPROVED",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "is-auto-approved",
+                    "leftValue": "={{ $(\"Ingest PDF via FastAPI\").item.json.verdict }}",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "rightValue": "AUTO_APPROVED"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "EXCEPTION_REVIEW",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "is-exception-review",
+                    "leftValue": "={{ $(\"Ingest PDF via FastAPI\").item.json.verdict }}",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "rightValue": "EXCEPTION_REVIEW"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "REJECTED_DUPLICATE",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "is-duplicate",
+                    "leftValue": "={{ $(\"Ingest PDF via FastAPI\").item.json.verdict }}",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "rightValue": "REJECTED_DUPLICATE"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unexpected (Fail-Closed)"
+        }
+      }
+    },
+    {
+      "id": "7037d0f1-7815-4e09-8b81-6ab2e6dc2066",
+      "name": "Respond 200 Posted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [672, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"POSTED\", \"verdict\": \"AUTO_APPROVED\", \"document_id\": $(\"Ingest PDF via FastAPI\").item.json.document_id, \"correlation_id\": $(\"Ingest PDF via FastAPI\").item.json.correlation_id, \"journal_entry_number\": $(\"Ingest PDF via FastAPI\").item.json.journal_entry_number } }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "aa898a11-b8fa-4cb2-b475-091eafbbe169",
+      "name": "Start Human Review Sub-workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [672, 192],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uGCL8vGke2Lg2ivh"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document_id": "={{ $(\"Ingest PDF via FastAPI\").item.json.document_id }}",
+            "correlation_id": "={{ $(\"Ingest PDF via FastAPI\").item.json.correlation_id }}",
+            "filename": "={{ $(\"Receive Invoice PDF Webhook\").item.json.body?.filename || \"invoice.pdf\" }}",
+            "discrepancies_summary": "={{ ($(\"Ingest PDF via FastAPI\").item.json.discrepancies || []).map(d => d.code + \": \" + d.message).join(\"; \") }}",
+            "api_base_url": "http://localhost:8000/api/v1",
+            "console_url": "http://localhost:5173"
+          }
+        },
+        "options": { "waitForSubWorkflow": false }
+      }
+    },
+    {
+      "id": "2d91787e-462b-46cd-896f-4c6721d36ed3",
+      "name": "Respond 202 Review Queued",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [896, 192],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"EXCEPTION_REVIEW\", \"verdict\": \"EXCEPTION_REVIEW\", \"document_id\": $(\"Ingest PDF via FastAPI\").item.json.document_id, \"correlation_id\": $(\"Ingest PDF via FastAPI\").item.json.correlation_id, \"discrepancies\": $(\"Ingest PDF via FastAPI\").item.json.discrepancies || [] } }}",
+        "options": { "responseCode": 202 }
+      }
+    },
+    {
+      "id": "61ac4967-f58a-495d-b4a4-0b432ed88a63",
+      "name": "Respond 409 Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [672, 384],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"REJECTED_DUPLICATE\", \"verdict\": \"REJECTED_DUPLICATE\", \"document_id\": $(\"Ingest PDF via FastAPI\").item.json.document_id, \"duplicate_of_document_id\": $(\"Ingest PDF via FastAPI\").item.json.duplicate_of_document_id, \"correlation_id\": $(\"Ingest PDF via FastAPI\").item.json.correlation_id, \"discrepancies\": $(\"Ingest PDF via FastAPI\").item.json.discrepancies || [] } }}",
+        "options": { "responseCode": 409 }
+      }
+    },
+    {
+      "id": "6e20ec27-d5f8-4f03-b7a8-9021d257a0b0",
+      "name": "Respond 500 Fail-Closed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [672, 576],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"unexpected_verdict\", \"message\": \"Fail-closed: unexpected verdict from VeriLedger backend\", \"correlation_id\": $(\"Ingest PDF via FastAPI\").item.json.correlation_id || $execution.id } }}",
+        "options": { "responseCode": 500 }
+      }
+    },
+    {
+      "id": "e25aa0cf-0db7-4ef8-9d2b-de1d660d580b",
+      "name": "Deterministic Verdict Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [392, 60],
+      "parameters": {
+        "content": "### Deterministic Verdict Routing\nFastAPI returns AUTO_APPROVED, EXCEPTION_REVIEW, or REJECTED_DUPLICATE; unmatched values fail closed.",
+        "color": 5,
+        "width": 300,
+        "height": 160
+      }
+    }
+  ],
+  "connections": {
+    "Receive Invoice PDF Webhook": {
+      "main": [[{ "node": "Ingest PDF via FastAPI", "type": "main", "index": 0 }]]
+    },
+    "Ingest PDF via FastAPI": {
+      "main": [
+        [{ "node": "Route by Deterministic Verdict", "type": "main", "index": 0 }],
+        [{ "node": "Respond Ingest Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route by Deterministic Verdict": {
+      "main": [
+        [{ "node": "Respond 200 Posted", "type": "main", "index": 0 }],
+        [{ "node": "Start Human Review Sub-workflow", "type": "main", "index": 0 }],
+        [{ "node": "Respond 409 Duplicate", "type": "main", "index": 0 }],
+        [{ "node": "Respond 500 Fail-Closed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Start Human Review Sub-workflow": {
+      "main": [[{ "node": "Respond 202 Review Queued", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  }
+}

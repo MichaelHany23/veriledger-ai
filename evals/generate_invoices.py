@@ -361,8 +361,14 @@ def _apply_fault(
 
     elif fault == "DUP_FILE" and prior_clean:
         # Exact copy of an earlier clean invoice (handled at PDF write time too)
-        src = rng.choice(prior_clean)
+        same_lang = [p for p in prior_clean if p.language == spec.language]
+        src = rng.choice(same_lang or prior_clean)
+        spec.input_type = src.input_type
+        spec.use_arabic_digits = src.use_arabic_digits
         spec.invoice_number = src.invoice_number
+        spec.invoice_date = src.invoice_date
+        spec.due_date = src.due_date
+        spec.country_code = src.country_code
         spec.po_number = src.po_number
         spec.supplier_name = src.supplier_name
         spec.supplier_tax_id = src.supplier_tax_id
@@ -380,9 +386,13 @@ def _apply_fault(
         spec.expected_discrepancy_codes = ["DUP_FILE"]
 
     elif fault == "DUP_NUMBER" and prior_clean:
-        src = rng.choice(prior_clean)
+        same_lang = [p for p in prior_clean if p.language == spec.language]
+        src = rng.choice(same_lang or prior_clean)
         # Re-formatted invoice number (spaces/slashes) for same vendor
         spec.invoice_number = src.invoice_number.replace("-", " / ")
+        spec.invoice_date = src.invoice_date
+        spec.due_date = src.due_date
+        spec.country_code = src.country_code
         spec.po_number = src.po_number
         spec.supplier_name = src.supplier_name
         spec.supplier_tax_id = src.supplier_tax_id
@@ -395,6 +405,7 @@ def _apply_fault(
             src.total,
         )
         spec.lines = list(src.lines)
+        spec.notes_banner = f"DUP_OF:{src.doc_id}"
         spec.expected_verdict = "REJECTED_DUPLICATE"
         spec.expected_discrepancy_codes = ["DUP_NUMBER"]
 
@@ -750,6 +761,7 @@ def generate_dataset(
     out_dir: Path,
     manifest_path: Path,
     clean_ratio: float = 0.34,
+    clean_count: int | None = None,
 ) -> dict[str, Any]:
     rng = random.Random(seed)
     font_path = _find_arabic_font()
@@ -758,7 +770,7 @@ def generate_dataset(
 
     layouts = DEV_LAYOUTS if split in ("dev", "train") else TEST_LAYOUTS
     clean_pos = _eligible_clean_pos()
-    n_clean = max(1, round(count * clean_ratio))
+    n_clean = clean_count if clean_count is not None else max(1, round(count * clean_ratio))
     n_faulty = count - n_clean
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -846,6 +858,7 @@ def main() -> int:
     parser.add_argument("--split", choices=["dev", "test", "train"], default="dev")
     parser.add_argument("--count", type=int, default=150)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--clean-count", type=int, default=None)
     args = parser.parse_args()
 
     out_dir = REPO_ROOT / "data" / args.split
@@ -856,6 +869,7 @@ def main() -> int:
         seed=args.seed,
         out_dir=out_dir,
         manifest_path=manifest_path,
+        clean_count=args.clean_count,
     )
     print(json.dumps(summary, indent=2))
     return 0
