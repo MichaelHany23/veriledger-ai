@@ -11,22 +11,25 @@ VeriLedger (قَيد) is a local-first, bilingual (**English / Arabic RTL**) Acc
 
 ---
 
-## Live UI Showcase (Modern 3D Obsidian Vault — Bilingual EN / AR RTL)
+## Live UI Showcase (Accounting Desk — Bilingual EN / AR RTL)
 
-### 1. Zero-Trust Sign-In & Role-Based Control Tower
-![VeriLedger 3D Obsidian Vault Login](docs/screenshots/01_login_3d.png)
+### 1. Sign-In & Role-Based Accounting Desk
+![VeriLedger Accounting Desk Login](docs/screenshots/01_login_3d.png)
 
-### 2. Exception Review Queue (English) — Side-by-Side PDF, Discrepancy Chips & Dual-Reader Comparison
-![VeriLedger Exception Review Queue EN](docs/screenshots/02_review_queue_en.png)
+### 2. Upload Tray & Recent Invoices
+![VeriLedger Paper-Tray Upload](docs/screenshots/00_upload_desk.png)
 
-### 3. Full Native Arabic RTL Mode — Live Language Switching Without Reload
-![VeriLedger Exception Review Queue Arabic RTL](docs/screenshots/03_review_queue_ar_rtl.png)
+### 3. To Review (English) — Side-by-Side PDF, Plain-Language Checks & Extracted Fields
+![VeriLedger To Review EN](docs/screenshots/02_review_queue_en.png)
 
-### 4. Balanced Double-Entry AP Ledger (`GR/IR`, `PPV`, `Input VAT`, `AP` — `DR = CR`)
+### 4. Full Native Arabic RTL Mode — Mirrored Sidebar & Natural Arabic Copy
+![VeriLedger To Review Arabic RTL](docs/screenshots/03_review_queue_ar_rtl.png)
+
+### 5. Balanced Double-Entry Ledger (`GR/IR`, `PPV`, `Input VAT`, `AP` — Books Balance)
 ![VeriLedger Double-Entry Ledger](docs/screenshots/04_ledger.png)
 
-### 5. Immutable Append-Only Audit Trail (Protected by PostgreSQL Triggers)
-![VeriLedger Immutable Audit Trail](docs/screenshots/05_audit.png)
+### 6. Immutable Audit History (Protected by PostgreSQL Triggers)
+![VeriLedger Audit History](docs/screenshots/05_audit.png)
 
 ---
 
@@ -75,8 +78,8 @@ Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_fr
 - **Security & RBAC:** JWT authentication (`admin` vs `reviewer`), service-key isolation (`X-Service-Key` blocked from `/decide`), and SSRF-allow-listed n8n callback registration/resume.
 
 ### 3. Bilingual Operator Console ([`frontend/`](frontend/))
-- **React 18 + TypeScript + Vite + Tailwind CSS** styled in a **Modern 3D Obsidian Vault** theme (`TiltCard3D`, `VaultCube3D`).
-- Full live **English (LTR) ↔ Arabic (RTL)** toggle across Upload, Exception Review Queue (with embedded original PDF preview, Reader A vs B comparison table, and discrepancy chips), Double-Entry Ledger + PO/GRN/Vendor views, and Immutable Audit Trail.
+- **React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion + Phosphor Icons** designed as a bright, trustworthy **Accounting Desk** (`Readex Pro` + `IBM Plex Sans Arabic`, tabular numerals, WCAG AA contrast, `prefers-reduced-motion` support).
+- Full live **English (LTR) ↔ Arabic (RTL)** toggle with mirrored sidebar and responsive mobile bottom bar across **Upload** (paper-tray drop zone, real-stage processing sheet, rubber-stamp outcomes), **To review** (side-by-side PDF, plain-language checks with guidance, pinned Approve/Reject bar), **Ledger** (ruled sticky-header tables with search/filters across Ledger, Orders & receipts, and Suppliers), **History**, and **Login**.
 
 ### 4. Production n8n Workflow Orchestration ([`n8n/workflows/`](n8n/workflows/))
 6 validated, exportable n8n workflows (`n8n/validate_workflows.py`):
