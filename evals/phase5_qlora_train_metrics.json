@@ -1,0 +1,204 @@
+{
+  "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+  "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU",
+  "total_vram_mib": 8150.6,
+  "train_samples": 1900,
+  "val_samples": 100,
+  "train_layouts": [
+    "DEV_CLASSIC_BOX",
+    "DEV_COMPACT_GRID",
+    "DEV_MODERN_BAR"
+  ],
+  "epochs": 1,
+  "grad_accum": 8,
+  "lr": 0.0002,
+  "lora_r": 8,
+  "lora_alpha": 16,
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "opt_steps": 238,
+  "val_loss_before": 0.5547,
+  "val_loss_after": 0.0135,
+  "peak_allocated_mib": 5212.4,
+  "peak_reserved_mib": 5540.0,
+  "train_minutes": 22.1,
+  "total_minutes": 22.8,
+  "adapter_dir": "adapters/qwen3vl2b_arabic_v1",
+  "loss_history": [
+    {
+      "epoch": 1,
+      "samples_seen": 100,
+      "opt_step": 12,
+      "train_loss": 0.4526,
+      "lr": 0.0002,
+      "elapsed_min": 1.12,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 200,
+      "opt_step": 25,
+      "train_loss": 0.2499,
+      "lr": 0.0001981,
+      "elapsed_min": 2.32,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 300,
+      "opt_step": 37,
+      "train_loss": 0.1642,
+      "lr": 0.0001936,
+      "elapsed_min": 3.44,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 400,
+      "opt_step": 50,
+      "train_loss": 0.0881,
+      "lr": 0.0001858,
+      "elapsed_min": 4.55,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 500,
+      "opt_step": 62,
+      "train_loss": 0.0482,
+      "lr": 0.0001761,
+      "elapsed_min": 5.72,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 600,
+      "opt_step": 75,
+      "train_loss": 0.0314,
+      "lr": 0.0001633,
+      "elapsed_min": 6.86,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 700,
+      "opt_step": 87,
+      "train_loss": 0.0252,
+      "lr": 0.0001496,
+      "elapsed_min": 8.0,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 800,
+      "opt_step": 100,
+      "train_loss": 0.0215,
+      "lr": 0.0001333,
+      "elapsed_min": 9.13,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 900,
+      "opt_step": 112,
+      "train_loss": 0.0165,
+      "lr": 0.0001172,
+      "elapsed_min": 10.28,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1000,
+      "opt_step": 125,
+      "train_loss": 0.0174,
+      "lr": 9.93e-05,
+      "elapsed_min": 11.55,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1100,
+      "opt_step": 137,
+      "train_loss": 0.0129,
+      "lr": 8.28e-05,
+      "elapsed_min": 12.68,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1200,
+      "opt_step": 150,
+      "train_loss": 0.0162,
+      "lr": 6.54e-05,
+      "elapsed_min": 13.81,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1300,
+      "opt_step": 162,
+      "train_loss": 0.0119,
+      "lr": 5.04e-05,
+      "elapsed_min": 14.94,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1400,
+      "opt_step": 175,
+      "train_loss": 0.0129,
+      "lr": 3.57e-05,
+      "elapsed_min": 16.12,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1500,
+      "opt_step": 187,
+      "train_loss": 0.0119,
+      "lr": 2.39e-05,
+      "elapsed_min": 17.26,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1600,
+      "opt_step": 200,
+      "train_loss": 0.0127,
+      "lr": 1.35e-05,
+      "elapsed_min": 18.31,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1700,
+      "opt_step": 212,
+      "train_loss": 0.012,
+      "lr": 1e-05,
+      "elapsed_min": 19.42,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1800,
+      "opt_step": 225,
+      "train_loss": 0.0112,
+      "lr": 1e-05,
+      "elapsed_min": 20.51,
+      "peak_vram_mib": 5540.0
+    },
+    {
+      "epoch": 1,
+      "samples_seen": 1900,
+      "opt_step": 238,
+      "train_loss": 0.0126,
+      "lr": 1e-05,
+      "elapsed_min": 21.61,
+      "peak_vram_mib": 5540.0
+    }
+  ]
+}
