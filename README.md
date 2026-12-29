@@ -5,11 +5,37 @@
 
 **AI reads the invoice, deterministic code decides whether it may be paid, and the false-approval rate is measured on hostile inputs.**
 
-> **Recruiters & Engineering Managers:** Read the full [**Forward Deployed Engineer Case Study (`docs/FDE_CASE_STUDY.md`)**](docs/FDE_CASE_STUDY.md) for the business problem framing, system architecture diagram, threat model, FDE competency matrix, measured hardware/OCR trade-offs, and a 3-minute live evaluation playbook.
+VeriLedger (قَيد) is a local-first, bilingual (**English / Arabic RTL**) Accounts Payable automation and fraud-prevention system engineered for **Egypt (14% VAT + exempt medical lines), Saudi Arabia (15% VAT), and UAE (5% VAT)** finance teams. It runs **100% on-premise on a single 8 GB consumer GPU** with zero cloud API leakage, separating AI extraction from deterministic accounting authority.
 
-## Results (Hostile Test Set — 300 Invoices: 100 Clean, 200 Faulty)
+> **Recruiters & Engineering Managers:** Read the full [**Forward Deployed Engineer Case Study (`docs/FDE_CASE_STUDY.md`)**](docs/FDE_CASE_STUDY.md) for the business problem framing, system architecture diagram, threat model, FDE competency matrix, hardware/OCR trade-offs, and a 3-minute live evaluation playbook.
 
-Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_freeze.sha256`](evals/test_set_freeze.sha256), layouts `TEST_EXECUTIVE_SPLIT` & `TEST_MINIMAL_STRIPE`, 150 Arabic / 150 English, 53 Arabic scans). Full A–D breakdown & 3-way Arabic scan ablation: [`evals/results_abcd.md`](evals/results_abcd.md) (Setups A–C per-fault matrix: [`evals/results_abc.md`](evals/results_abc.md)).
+---
+
+## Live UI Showcase (Modern 3D Obsidian Vault — Bilingual EN / AR RTL)
+
+### 1. Zero-Trust Sign-In & Role-Based Control Tower
+![VeriLedger 3D Obsidian Vault Login](docs/screenshots/01_login_3d.png)
+
+### 2. Exception Review Queue (English) — Side-by-Side PDF, Discrepancy Chips & Dual-Reader Comparison
+![VeriLedger Exception Review Queue EN](docs/screenshots/02_review_queue_en.png)
+
+### 3. Full Native Arabic RTL Mode — Live Language Switching Without Reload
+![VeriLedger Exception Review Queue Arabic RTL](docs/screenshots/03_review_queue_ar_rtl.png)
+
+### 4. Balanced Double-Entry AP Ledger (`GR/IR`, `PPV`, `Input VAT`, `AP` — `DR = CR`)
+![VeriLedger Double-Entry Ledger](docs/screenshots/04_ledger.png)
+
+### 5. Immutable Append-Only Audit Trail (Protected by PostgreSQL Triggers)
+![VeriLedger Immutable Audit Trail](docs/screenshots/05_audit.png)
+
+---
+
+## Evaluation Results (Frozen 300-Invoice Hostile Test Set)
+
+Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_freeze.sha256`](evals/test_set_freeze.sha256): **100 clean, 200 hostile faulty** across 15 attack/error classes, **150 Arabic / 150 English**, **53 Arabic scans**, strictly unseen `TEST_EXECUTIVE_SPLIT` & `TEST_MINIMAL_STRIPE` layouts).
+
+- Full Setups A–D & 3-way Arabic Scan QLoRA ablation: [`evals/results_abcd.md`](evals/results_abcd.md)
+- Per-fault 15-class breakdown (Setups A–C): [`evals/results_abc.md`](evals/results_abc.md)
 
 | Setup | Reads | Decides | False Approvals (/200) | 95% CI (Clopper-Pearson) | Clean Auto-Approved (/100) | Field Accuracy (All / AR Scan) | Sec / Invoice |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -18,44 +44,79 @@ Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_fr
 | **C (Default)** | **Two readers (`qwen3.5:4b` + Tesseract B)** | **Code** | **0/200 (0.0%)** ✅ | **[0.0%, 1.83%]** | **70/100 (70.0%)** ✅ | **96.8%** / 84.7% | **4.55 s** |
 | D (QLoRA 2B) | Two readers (FT `Qwen3-VL-2B` on AR scans + Tesseract B) | Code | **3/200** (1.5%) | [0.31%, 4.32%] | **71/100** (71.0%) | **97.5% / 88.7%** | 5.55 s |
 
-> **Why Setup C remains the production default (Honest Stop Rule):**
-> - **Dual-reader proof (A → B → C):** Deterministic code dropped false approvals from `65/200` → `10/200`, and Reader B's rendered-page verification + hidden-text check eliminated the remaining `5/13 HIDDEN_TEXT` and `5/13 DEGRADED_SCAN` leaks to reach **`0/200` (`0.0%`)** false approvals with **`70%`** zero-touch automation.
-> - **Local Arabic QLoRA result (Setup D):** Fine-tuning `Qwen/Qwen3-VL-2B-Instruct` in 4-bit NF4 for 22.1 minutes on a single 8 GB RTX 5070 (`5,540 MiB` peak VRAM, `1,900` synthetic `DEV_*` Arabic scans, `val_loss: 0.5547 → 0.0135`) lifted 9-field accuracy on the 53 unseen `TEST_*` Arabic scans from **`70.4%` → `88.7%` (`+18.3 pts`)** and Arabic-Indic digits from **`53.5%` → `77.1%` (`+23.6 pts`)**—beating `Qwen3.5-4B` (`84.7%`) at `1.7 GB` vs `6.7 GB` VRAM.
-> - **Stop Rule (`KEEP_4B_DEFAULT_REPORT_HONESTLY`):** Despite winning on extraction accuracy (`88.7%` vs `84.7%`), Setup D introduced **`3/200` (`1.5%`)** false approvals (`2/14 QTY_OVER`, `1/13 DEGRADED_SCAN`). Per our pre-committed safety rule, **`Qwen3.5-4B` (Setup C, `0/200` false approvals)** stays the production default and this trade-off is reported honestly.
+### Three-Way Arabic Scan Ablation (53 Frozen Arabic Scans, Unseen `TEST_*` Layouts)
 
-### Completed Feasibility & Model Benchmarks (Local RTX 5070 Laptop 8 GB)
-- **Reader A 4B Vision Shootout ([`evals/phase3_reader_a_shootout.md`](evals/phase3_reader_a_shootout.md)):** **`qwen3.5:4b`** won on 9-field exact accuracy (**93.3%** vs **92.2%**), line items (**10/10** vs **8/10**), and IBAN accuracy (**9/10** vs **6/10**) on 10 balanced dev scans (`qwen3-vl:4b` was 3.4× faster at `7.30s` and `-821 MiB` VRAM).
-- **Reader B OCR Selection ([`evals/spike2_ocr_results.md`](evals/spike2_ocr_results.md)):** Tesseract (`ara+eng`) achieved **88.9%** overall recall (**97.8%** English, **91.7%** scans) at **1.12s/page** and **0 MiB GPU VRAM delta**, outperforming local `qwen3.5:4b` vision (**76.7%** overall, **58.3%** scans, **9.70s/page**, **+4.1 GB VRAM**).
-- **On-Device QLoRA Training & Ablation ([`evals/results_abcd.md`](evals/results_abcd.md)):** Full 1-epoch 4-bit NF4 QLoRA fine-tune (`r=8`, `3.21M` trainable params = `0.15%`, prompt-masked loss) of `Qwen/Qwen3-VL-2B-Instruct` on 1,900 synthetic Arabic scans completed in **22.1 minutes** at **5,540 MiB** peak VRAM (`val_loss: 0.5547 → 0.0135`), lifting unseen `TEST_*` Arabic scan accuracy from **70.4% → 88.7%** (beating `Qwen3.5-4B`'s **84.7%** at **1,742 MiB** inference VRAM).
-- **Automated Verification (`CI`):** **47** unit/E2E API tests + **3** real PostgreSQL 16 trigger/concurrency race tests + frontend TypeScript/Vite build + automated secret & n8n JSON validation.
+| Reader A Model | Valid JSON | 9-Field Acc (53 AR Scans) | Arabic-Indic Digits (16) | Peak VRAM |
+|---|---:|---:|---:|---:|
+| Un-tuned `Qwen3-VL-2B` (4-bit) | 52/53 | 70.4% | 53.5% | 1,744 MiB |
+| **QLoRA Fine-Tuned `Qwen3-VL-2B`** | **53/53** | **88.7% (+18.3 pts)** | **77.1% (+23.6 pts)** | **1,742 MiB** |
+| `Qwen3.5-4B` (Setup C Default) | 53/53 | 84.7% | 68.8% | 6,718 MiB |
 
-## Demo Video
+> **Honest Safety Stop Rule (`KEEP_4B_DEFAULT_REPORT_HONESTLY`):**
+> - **Dual-reader proof (A → B → C):** Deterministic code cut false approvals from `65/200` → `10/200`, and Reader B's rendered-page verification + hidden white-text check eliminated the remaining `5/13 HIDDEN_TEXT` and `5/13 DEGRADED_SCAN` leaks to reach **`0/200` (`0.0%`)** false approvals with **`70%`** zero-touch automation.
+> - **Local QLoRA proof (Setup D):** A 22.1-minute 4-bit NF4 QLoRA run on an 8 GB RTX 5070 Laptop (`5,540 MiB` peak VRAM, `1,900` leak-free `DEV_*` Arabic scans, `val_loss: 0.5547 → 0.0135`) made a **2B model beat a 4B model** by `+4.0 pts` on unseen Arabic scans (`88.7%` vs `84.7%`) at 4× lower inference VRAM.
+> - **Why Setup C stays default:** Despite winning on extraction accuracy, Setup D introduced **`3/200` (`1.5%`)** false approvals (`2/14 QTY_OVER`, `1/13 DEGRADED_SCAN`). Per our pre-committed safety rule, **`Qwen3.5-4B` (Setup C, `0/200` false approvals)** remains the production default and this trade-off is published honestly.
 
-_2-minute demo video link will be added once the end-to-end build is complete._
+---
 
-## Architecture
+## Complete Engineering Scope Built
 
-- **PostgreSQL 16**: Source of truth across 13 tables (`users`, `vendors`, `purchase_orders`, `po_lines`, `goods_receipts`, `grn_lines`, `documents`, `extractions`, `discrepancies`, `decisions`, `journal_entries`, `journal_lines`, `audit_events`) with `FOR UPDATE` PO-line row locks, partial unique duplicate/posting indexes, and `BEFORE UPDATE OR DELETE` immutability triggers.
-- **FastAPI (Python 3.12)**: PDF security gate, dual-reader extraction (Arabic visual-to-logical bidi repair + hidden-text inspection + 300 DPI dual-pass Tesseract + local Ollama vision JSON schema), 14 deterministic `Decimal` rules & 3-way matching, balanced double-entry AP posting (`GR/IR`, `PPV`, `Input VAT`, `AP`), JWT/RBAC (`reviewer`, `admin`), and SSRF-guarded n8n callbacks.
-- **React + TypeScript + Vite + Tailwind**: Bilingual (English / Arabic RTL) operator console for upload, side-by-side PDF review, ledger inspection, and audit history.
-- **n8n (pinned `1.88.0`)**: Intake, human-in-the-loop Wait/Resume review loop with 24h reminders, error handling, and channel integrations (Gmail, Drive, Slack, WhatsApp).
-- **Ollama (host)**: Fully local vision inference loaded one model at a time within 8 GB VRAM.
+### 1. Feasibility Spikes & Hardware Benchmarks (Local RTX 5070 8 GB)
+- **Arabic PDF Visual-to-Logical Repair:** Solved reversed RTL extraction, Lam-Alef ligature inversion (`get_display` before `NFKC`), and Arabic-Indic numeral normalization (`٠١٢٣٤٥٦٧٨٩` → `0-9`).
+- **Reader B OCR Benchmark ([`evals/spike2_ocr_results.md`](evals/spike2_ocr_results.md)):** Selected CPU-only dual-pass Tesseract (`ara+eng` + `eng` at 300 DPI) — **88.9%** overall recall (**97.8%** EN, **91.7%** scans), **1.12s/page**, **0 MiB VRAM delta** vs local 4B vision (**76.7%** recall, **9.70s/page**, **+4.1 GB VRAM**).
+- **Reader A 4B Vision Shootout ([`evals/phase3_reader_a_shootout.md`](evals/phase3_reader_a_shootout.md)):** Benchmarked `qwen3.5:4b` vs `qwen3-vl:4b` on 10 balanced dev scans; locked `qwen3.5:4b` (`93.3%` 9-field, `10/10` line items, `9/10` IBAN).
+- **On-Device QLoRA Pipeline ([`finetune/`](finetune/)):** End-to-end leak-free synthetic Arabic scan generator, prompt-masked 4-bit NF4 QLoRA trainer (`PagedAdamW8bit`, `r=8`, `0.15%` trainable params), and resumable frozen-test evaluator.
+
+### 2. Accounting & PostgreSQL 16 Integrity Core ([`backend/`](backend/))
+- **13-Table Normalized Schema + Alembic Migrations:** `users`, `vendors`, `purchase_orders`, `po_lines`, `goods_receipts`, `grn_lines`, `documents`, `extractions`, `discrepancies`, `decisions`, `journal_entries`, `journal_lines`, `audit_events`.
+- **Database-Level Guardrails:** `SELECT ... FOR UPDATE` row locks on `po_lines` preventing concurrent split-invoice races, partial unique indexes (`uq_documents_active_vendor_inv_num`), and PostgreSQL `BEFORE UPDATE OR DELETE` triggers enforcing append-only `journal_entries`, `journal_lines`, and `audit_events`.
+- **Dual-Reader Pipeline + 14 Deterministic `Decimal` Rules:** PDF security gate (`%PDF-`, `<=10 MB`, `<=10 pages`, SHA-256), hidden white-text inspection, 9-field Reader A/B agreement gate, country-specific VAT & approval caps (`EG/SA/AE`), vendor/IBAN hijacking detection (`BANK_CHANGED`), exact/near duplicate detection, and full 3-way PO/GRN matching.
+- **Balanced Double-Entry AP Posting:** Posts balanced `GR/IR Clearing`, `Purchase Price Variance (PPV)`, `Input VAT`, and `Accounts Payable` entries (`DR = CR`) with admin-only reversal entries.
+- **Security & RBAC:** JWT authentication (`admin` vs `reviewer`), service-key isolation (`X-Service-Key` blocked from `/decide`), and SSRF-allow-listed n8n callback registration/resume.
+
+### 3. Bilingual Operator Console ([`frontend/`](frontend/))
+- **React 18 + TypeScript + Vite + Tailwind CSS** styled in a **Modern 3D Obsidian Vault** theme (`TiltCard3D`, `VaultCube3D`).
+- Full live **English (LTR) ↔ Arabic (RTL)** toggle across Upload, Exception Review Queue (with embedded original PDF preview, Reader A vs B comparison table, and discrepancy chips), Double-Entry Ledger + PO/GRN/Vendor views, and Immutable Audit Trail.
+
+### 4. Production n8n Workflow Orchestration ([`n8n/workflows/`](n8n/workflows/))
+6 validated, exportable n8n workflows (`n8n/validate_workflows.py`):
+- **`01_intake.json`:** Webhook PDF intake → FastAPI `/api/v1/ingest` → automatic branching (`POSTED`, `REJECTED_DUPLICATE`, or `EXCEPTION_REVIEW` → Review Loop).
+- **`02_review_loop.json`:** Human-in-the-loop review with **Gmail** + **Slack `#ap-reviews`** alert, `Wait` node with SSRF-guarded FastAPI auto-resume URL, 24-hour non-approving reminder, and final decision notification.
+- **`03_error_handler.json`:** Shared error workflow alerting on failed executions.
+- **`04_gmail_intake_trigger.json`:** Automated Gmail PDF attachment ingestion into `01_intake`.
+- **`05_drive_intake_trigger.json`:** Automated Google Drive folder ingestion into `01_intake`.
+- **`06_slack_review_alert.json`:** Formatted Slack `#ap-reviews` alert with direct console deep-link (`/?doc=<id>`).
+
+### 5. Automated CI/CD & Production Guardrails ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+4 GitHub Actions jobs running on every push and pull request:
+- `backend-unit-and-e2e`: **47** unit/E2E FastAPI & OCR tests + `ruff` lint.
+- `backend-postgres-integration`: **3** live PostgreSQL 16 tests (append-only triggers + concurrent upload & PO-line lock race tests).
+- `frontend`: TypeScript strict typecheck + Vite production build.
+- `security-and-n8n`: Automated n8n JSON schema/secret validation (`n8n/validate_workflows.py`) + repository-wide secret & forbidden-artifact scanner (`scripts/check_repo_secrets.py`).
+
+---
 
 ## Quickstart
 
 ```bash
+git clone https://github.com/MichaelHany23/veriledger-ai.git
+cd veriledger-ai
 cp .env.example .env
-docker compose up --build
+docker compose up -d --build
 ```
 
-- Console: `http://localhost:5173`
-- API docs (Swagger): `http://localhost:8000/docs`
-- n8n: `http://localhost:5678`
-- Seeded demo accounts: `admin@veriledger.local` (`Admin123!`) and `reviewer@veriledger.local` (`Reviewer123!`)
+- **Operator Console:** `http://localhost:5173`
+- **API Docs (Swagger):** `http://localhost:8000/docs`
+- **n8n Orchestrator:** `http://localhost:5678`
+- **Seeded Demo Accounts:**
+  - Admin: `admin@veriledger.local` / `Admin123!`
+  - Reviewer: `reviewer@veriledger.local` / `Reviewer123!`
+
+---
 
 ## Known Limitations
 
-- Synthetic data is cleaner and less varied than real invoices.
-- Two readers can make the same mistake.
-- A forged invoice that matches a real PO and receipt in every detail can still pass.
-- This is a mock ERP, not a certified accounting system.
+- Synthetic training and test invoices are cleaner and less varied than real-world multi-page vendor scans.
+- Two independent readers can still make the same mistake on an edge-case character.
+- A forged invoice that matches a real PO, Goods Receipt, vendor tax ID, and IBAN in every detail can still pass automated controls.
+- VeriLedger is a mock ERP and reference architecture, not a certified accounting system.
