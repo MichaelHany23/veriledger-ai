@@ -1,7 +1,20 @@
-import { useEffect, useState } from "react";
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowUUpLeftIcon,
+  CheckCircleIcon,
+  CircleNotchIcon,
+  LockSimpleIcon,
+  MagnifyingGlassIcon,
+  PencilSimpleIcon,
+  WarningCircleIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { t } from "../i18n";
 import type { Lang, LedgerResponse, PurchaseOrder, User, Vendor } from "../types";
+import { formatDateShort } from "../utils/plainCopy";
 
 interface Props {
   lang: Lang;
@@ -33,11 +46,17 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reversal modal state
+  // Search & filters
+  const [search, setSearch] = useState("");
+  const [entryTypeFilter, setEntryTypeFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  // Reversal inline drawer
   const [reversingEntryId, setReversingEntryId] = useState<number | null>(null);
   const [reverseReason, setReverseReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  // Vendor inline edit state (admin only)
+  // Vendor inline edit (admin only)
   const [editingVendorId, setEditingVendorId] = useState<number | null>(null);
   const [editStatus, setEditStatus] = useState("");
   const [editIban, setEditIban] = useState("");
@@ -55,7 +74,13 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
       setPos(p);
       setVendors(v);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load ledger");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : lang === "ar"
+            ? "تعذّر تحميل بيانات الدفتر."
+            : "Couldn't load the ledger."
+      );
     } finally {
       setLoading(false);
     }
@@ -69,333 +94,727 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
   async function submitReversal() {
     if (!reversingEntryId || !reverseReason.trim()) return;
     setError(null);
+    setSubmitting(true);
     try {
-      await api.reverseLedgerEntry(token, reversingEntryId, reverseReason);
+      await api.reverseLedgerEntry(token, reversingEntryId, reverseReason.trim());
       setReversingEntryId(null);
       setReverseReason("");
       await refresh();
       onLedgerChanged?.();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Reversal failed");
+      setError(err instanceof ApiError ? err.message : "Could not reverse this entry.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function saveVendorEdit(vendorId: number) {
     setError(null);
+    setSubmitting(true);
     try {
       await api.updateVendor(token, vendorId, { status: editStatus, iban: editIban });
       setEditingVendorId(null);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Update failed");
+      setError(err instanceof ApiError ? err.message : "Could not update supplier.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   const isAdmin = user.role === "admin";
-  const reversedIds = new Set(
-    (ledger?.entries ?? [])
-      .map((e) => e.reverses_entry_id)
-      .filter((id): id is number => id !== null && id !== undefined)
+  const reversedIds = useMemo(
+    () =>
+      new Set(
+        (ledger?.entries ?? [])
+          .map((e) => e.reverses_entry_id)
+          .filter((id): id is number => id !== null && id !== undefined)
+      ),
+    [ledger]
   );
 
+  const q = search.trim().toLowerCase();
+
+  const filteredEntries = useMemo(() => {
+    if (!ledger) return [];
+    return ledger.entries.filter((e) => {
+      if (entryTypeFilter !== "ALL" && e.entry_type !== entryTypeFilter) return false;
+      if (!q) return true;
+      const blob = [
+        e.entry_number,
+        e.description,
+        e.currency,
+        e.posting_date,
+        ...e.lines.map((l) => `${l.account_code} ${l.account_name} ${l.memo ?? ""}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return blob.includes(q);
+    });
+  }, [ledger, entryTypeFilter, q]);
+
+  const filteredPos = useMemo(() => {
+    return pos.filter((po) => {
+      if (statusFilter !== "ALL" && po.status !== statusFilter) return false;
+      if (!q) return true;
+      const blob = [
+        po.po_number,
+        po.vendor_code,
+        po.vendor_name_en,
+        po.vendor_name_ar,
+        po.currency,
+        ...po.goods_receipts.map((g) => g.grn_number),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return blob.includes(q);
+    });
+  }, [pos, statusFilter, q]);
+
+  const filteredVendors = useMemo(() => {
+    return vendors.filter((v) => {
+      if (statusFilter !== "ALL" && v.status !== statusFilter) return false;
+      if (!q) return true;
+      const blob = [v.code, v.name_en, v.name_ar, v.tax_id, v.iban, v.country_code, v.currency]
+        .join(" ")
+        .toLowerCase();
+      return blob.includes(q);
+    });
+  }, [vendors, statusFilter, q]);
+
+  function entryTypeBadge(et: string) {
+    if (et === "INVOICE_POSTING") {
+      return (
+        <span
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-semibold"
+          style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+        >
+          <CheckCircleIcon size={14} weight="fill" />
+          <span>{lang === "ar" ? "ترحيل فاتورة" : "Invoice posting"}</span>
+        </span>
+      );
+    }
+    if (et === "REVERSAL") {
+      return (
+        <span
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-semibold"
+          style={{ backgroundColor: "var(--red-soft)", color: "var(--red)" }}
+        >
+          <ArrowUUpLeftIcon size={14} weight="bold" />
+          <span>{lang === "ar" ? "قيد عكسي" : "Reversal"}</span>
+        </span>
+      );
+    }
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-semibold"
+        style={{ backgroundColor: "var(--cobalt-soft)", color: "var(--cobalt)" }}
+      >
+        <span>{lang === "ar" ? "سند استلام" : "Goods receipt"}</span>
+      </span>
+    );
+  }
+
+  function vendorStatusBadge(status: string) {
+    if (status === "APPROVED") {
+      return (
+        <span
+          className="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[13px] font-semibold"
+          style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+        >
+          <CheckCircleIcon size={14} weight="fill" />
+          <span>{lang === "ar" ? "معتمد" : "Approved"}</span>
+        </span>
+      );
+    }
+    if (status === "PENDING") {
+      return (
+        <span
+          className="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[13px] font-semibold"
+          style={{ backgroundColor: "var(--yellow)", color: "var(--ink)" }}
+        >
+          <WarningCircleIcon size={14} weight="bold" />
+          <span>{lang === "ar" ? "بانتظار الاعتماد" : "Pending"}</span>
+        </span>
+      );
+    }
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[13px] font-semibold"
+        style={{ backgroundColor: "var(--red-soft)", color: "var(--red)" }}
+      >
+        <XCircleIcon size={14} weight="fill" />
+        <span>{lang === "ar" ? "موقوف" : "Blocked"}</span>
+      </span>
+    );
+  }
+
   return (
-    <div className="space-y-5">
-      {/* Sub-navigation + Balance Health */}
+    <div className="space-y-6">
+      {/* Header + Balance Badge */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-heading font-bold text-2xl sm:text-[28px] tracking-tight" style={{ color: "var(--ink)" }}>
+            {tr.tabJournal}
+          </h1>
+          <p className="text-[15px]" style={{ color: "var(--ink-muted)" }}>
+            {lang === "ar"
+              ? "القيود المرحّلة وأوامر الشراء وسندات الاستلام ودليل الموردين."
+              : "Posted journal entries, purchase orders, goods received, and approved suppliers."}
+          </p>
+        </div>
+
+        {ledger && (
+          <div
+            className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[14px] font-semibold tabular-nums"
+            style={
+              ledger.all_balanced
+                ? {
+                    backgroundColor: "var(--green-soft)",
+                    borderColor: "var(--green-border)",
+                    color: "var(--green)",
+                  }
+                : {
+                    backgroundColor: "var(--red-soft)",
+                    borderColor: "var(--red-border)",
+                    color: "var(--red)",
+                  }
+            }
+          >
+            {ledger.all_balanced ? (
+              <CheckCircleIcon size={18} weight="fill" />
+            ) : (
+              <WarningCircleIcon size={18} weight="fill" />
+            )}
+            <span>
+              {ledger.all_balanced ? tr.allBalanced : tr.imbalancedWarn} ({ledger.entry_count}{" "}
+              {tr.entriesCount})
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Sub-Tabs + Search & Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="tablist"
+          aria-label="Ledger sections"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border"
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--border)",
+          }}
+        >
           {(
             [
               ["journal", tr.tabJournal],
               ["pos", tr.tabPOs],
               ["vendors", tr.tabVendors],
             ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold border transition ${
-                tab === k
-                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_18px_-8px_rgba(16,185,129,0.55)]"
-                  : "border-white/10 bg-slate-900/70 text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([k, label]) => {
+            const active = tab === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(k);
+                  setSearch("");
+                  setEntryTypeFilter("ALL");
+                  setStatusFilter("ALL");
+                }}
+                className="rounded-lg px-3.5 py-1.5 text-[14px] font-semibold transition-colors cursor-pointer"
+                style={
+                  active
+                    ? { backgroundColor: "var(--cobalt)", color: "#FFFFFF" }
+                    : { color: "var(--ink-muted)" }
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
-        {ledger && (
-          <div
-            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
-              ledger.all_balanced
-                ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300 shadow-[0_0_16px_-6px_rgba(16,185,129,0.45)]"
-                : "border-rose-400/40 bg-rose-500/10 text-rose-300"
-            }`}
-          >
-            {ledger.all_balanced ? tr.allBalanced : tr.imbalancedWarn} ({ledger.entry_count}{" "}
-            {tr.entriesCount})
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <MagnifyingGlassIcon
+              size={17}
+              color="var(--ink-subtle)"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                lang === "ar" ? "ابحث بالرقم أو المورد أو الحساب…" : "Search number, supplier, account…"
+              }
+              className="rounded-lg border ps-9 pe-3 py-2 text-[14px] w-64"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            />
           </div>
-        )}
+
+          {tab === "journal" && (
+            <select
+              value={entryTypeFilter}
+              onChange={(e) => setEntryTypeFilter(e.target.value)}
+              aria-label="Filter entry type"
+              className="rounded-lg border px-3 py-2 text-[14px]"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            >
+              <option value="ALL">{lang === "ar" ? "كل الأنواع" : "All entry types"}</option>
+              <option value="INVOICE_POSTING">
+                {lang === "ar" ? "ترحيل فاتورة" : "Invoice posting"}
+              </option>
+              <option value="GOODS_RECEIPT">
+                {lang === "ar" ? "سند استلام" : "Goods receipt"}
+              </option>
+              <option value="REVERSAL">{lang === "ar" ? "قيد عكسي" : "Reversal"}</option>
+            </select>
+          )}
+
+          {tab === "pos" && (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter order status"
+              className="rounded-lg border px-3 py-2 text-[14px]"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            >
+              <option value="ALL">{lang === "ar" ? "كل الحالات" : "All statuses"}</option>
+              <option value="OPEN">{lang === "ar" ? "مفتوح" : "Open"}</option>
+              <option value="CLOSED">{lang === "ar" ? "مغلق" : "Closed"}</option>
+            </select>
+          )}
+
+          {tab === "vendors" && (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter supplier status"
+              className="rounded-lg border px-3 py-2 text-[14px]"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            >
+              <option value="ALL">{lang === "ar" ? "كل الحالات" : "All statuses"}</option>
+              <option value="APPROVED">{lang === "ar" ? "معتمد" : "Approved"}</option>
+              <option value="PENDING">{lang === "ar" ? "بانتظار الاعتماد" : "Pending"}</option>
+              <option value="BLOCKED">{lang === "ar" ? "موقوف" : "Blocked"}</option>
+            </select>
+          )}
+        </div>
       </div>
 
       {error && (
-        <div className="card-3d rounded-2xl border-rose-400/45 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-          {error}
+        <div
+          role="alert"
+          className="rounded-xl border px-4 py-3 text-[15px] flex items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--red-soft)",
+            borderColor: "var(--red-border)",
+            color: "var(--ink)",
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <XCircleIcon size={19} weight="fill" color="var(--red)" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="inline-flex items-center gap-1.5 text-[14px] font-semibold cursor-pointer"
+            style={{ color: "var(--red)" }}
+          >
+            <ArrowCounterClockwiseIcon size={15} />
+            <span>{tr.recentRetry}</span>
+          </button>
         </div>
       )}
 
       {loading && !ledger ? (
-        <div className="card-3d rounded-2xl text-sm text-slate-400 p-10 text-center">
-          {tr.loadingText}
+        <div className="desk-surface rounded-xl p-10 text-center text-[15px] flex items-center justify-center gap-2.5" style={{ color: "var(--ink-muted)" }}>
+          <CircleNotchIcon size={20} className="animate-spin" color="var(--cobalt)" />
+          <span>{tr.loadingText}</span>
         </div>
       ) : tab === "journal" && ledger ? (
-        <div className="space-y-4">
-          {ledger.entries.map((entry) => {
-            const totalDr = sumMoney(entry.lines.map((ln) => ln.debit));
-            const totalCr = sumMoney(entry.lines.map((ln) => ln.credit));
-            const canReverse =
-              isAdmin &&
-              entry.entry_type !== "REVERSAL" &&
-              !reversedIds.has(entry.id);
-            const topEdge =
-              entry.entry_type === "INVOICE_POSTING"
-                ? "border-t-2 border-t-emerald-400/70"
-                : entry.entry_type === "REVERSAL"
-                  ? "border-t-2 border-t-rose-400/70"
-                  : "border-t-2 border-t-sky-400/70";
+        filteredEntries.length === 0 ? (
+          <div className="desk-surface rounded-xl p-10 text-center text-[15px]" style={{ color: "var(--ink-muted)" }}>
+            {lang === "ar"
+              ? "لا توجد قيود تطابق بحثك. جرّب مسح الفلتر."
+              : "No ledger entries match your filter. Try clearing the search."}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredEntries.map((entry) => {
+              const totalDr = sumMoney(entry.lines.map((ln) => ln.debit));
+              const totalCr = sumMoney(entry.lines.map((ln) => ln.credit));
+              const canReverse =
+                isAdmin && entry.entry_type !== "REVERSAL" && !reversedIds.has(entry.id);
 
-            return (
-              <div
-                key={entry.id}
-                className={`card-3d rounded-2xl overflow-hidden ${topEdge}`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-slate-900/60">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="font-mono text-xs font-bold text-white">
-                      {entry.entry_number}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
-                        entry.entry_type === "INVOICE_POSTING"
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
-                          : entry.entry_type === "REVERSAL"
-                            ? "bg-rose-500/15 text-rose-300 border-rose-400/30"
-                            : "bg-sky-500/15 text-sky-300 border-sky-400/30"
-                      }`}
-                    >
-                      {entry.entry_type}
-                    </span>
-                    <span className="text-xs text-slate-300">{entry.description}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono text-slate-400" dir="ltr">
-                      {entry.posting_date} · {entry.currency}
-                    </span>
-                    {canReverse && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReversingEntryId(entry.id);
-                          setReverseReason("");
-                        }}
-                        className="btn-3d btn-3d-rose rounded-xl px-2.5 py-1 text-[11px]"
+              return (
+                <article
+                  key={entry.id}
+                  className="desk-surface rounded-xl overflow-hidden"
+                >
+                  {/* Entry Header */}
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b"
+                    style={{
+                      backgroundColor: "var(--surface-subtle)",
+                      borderColor: "var(--border)",
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className="font-heading font-bold text-[15px] tabular-nums"
+                        style={{ color: "var(--ink)" }}
+                        dir="ltr"
                       >
-                        {tr.reverseBtn}
-                      </button>
+                        {entry.entry_number}
+                      </span>
+                      {entryTypeBadge(entry.entry_type)}
+                      <span className="text-[14px]" style={{ color: "var(--ink-muted)" }}>
+                        {entry.description}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-[14px] tabular-nums" style={{ color: "var(--ink-muted)" }}>
+                        {formatDateShort(entry.posting_date, lang)} · {entry.currency}
+                      </span>
+                      {canReverse && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReversingEntryId(entry.id);
+                            setReverseReason("");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border px-3 py-1 text-[13px] font-semibold cursor-pointer"
+                          style={{
+                            backgroundColor: "var(--surface)",
+                            borderColor: "var(--red-border)",
+                            color: "var(--red)",
+                          }}
+                        >
+                          <ArrowUUpLeftIcon size={14} weight="bold" />
+                          <span>{tr.reverseBtn}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Inline Reversal Drawer */}
+                  <AnimatePresence>
+                    {reversingEntryId === entry.id && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.18, ease: "easeOut" }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          className="px-4 py-3 border-b flex flex-wrap items-center gap-2"
+                          style={{
+                            backgroundColor: "var(--red-soft)",
+                            borderColor: "var(--red-border)",
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={reverseReason}
+                            onChange={(e) => setReverseReason(e.target.value)}
+                            placeholder={tr.reverseReasonPrompt}
+                            className="flex-1 min-w-[220px] rounded-lg border px-3 py-2 text-[14px]"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              borderColor: "var(--red-border)",
+                              color: "var(--ink)",
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void submitReversal()}
+                            disabled={submitting || !reverseReason.trim()}
+                            className="rounded-lg px-3.5 py-2 text-[14px] font-semibold text-white cursor-pointer disabled:opacity-45"
+                            style={{ backgroundColor: "var(--red)" }}
+                          >
+                            {tr.confirmReverse}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReversingEntryId(null)}
+                            className="rounded-lg border px-3 py-2 text-[14px] font-medium cursor-pointer"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              borderColor: "var(--border-strong)",
+                              color: "var(--ink)",
+                            }}
+                          >
+                            {tr.cancel}
+                          </button>
+                        </div>
+                      </motion.div>
                     )}
-                  </div>
-                </div>
+                  </AnimatePresence>
 
-                {reversingEntryId === entry.id && (
-                  <div className="px-4 py-3 bg-rose-950/35 border-b border-rose-500/30 flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={reverseReason}
-                      onChange={(e) => setReverseReason(e.target.value)}
-                      placeholder={tr.reverseReasonPrompt}
-                      className="card-3d-inset flex-1 min-w-[240px] rounded-xl px-3 py-2 text-xs text-slate-100"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void submitReversal()}
-                      disabled={!reverseReason.trim()}
-                      className="btn-3d btn-3d-rose rounded-xl px-3.5 py-2 text-xs"
-                    >
-                      {tr.confirmReverse}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReversingEntryId(null)}
-                      className="btn-3d btn-3d-slate rounded-xl px-3 py-2 text-xs"
-                    >
-                      {tr.cancel}
-                    </button>
-                  </div>
-                )}
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-white/10 text-slate-400">
-                        <th className="px-4 py-2 text-start font-medium">{tr.account}</th>
-                        <th className="px-4 py-2 text-start font-medium">{tr.memo}</th>
-                        <th className="px-4 py-2 text-end font-medium">{tr.debit}</th>
-                        <th className="px-4 py-2 text-end font-medium">{tr.credit}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {entry.lines.map((ln) => (
-                        <tr key={ln.id}>
-                          <td className="px-4 py-2 font-mono text-slate-200">
-                            {ln.account_code} — {ln.account_name}
+                  {/* Clean Ruled Table with Sticky Header */}
+                  <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                    <table className="w-full text-[15px] border-collapse">
+                      <thead
+                        className="sticky top-0 z-10"
+                        style={{ backgroundColor: "var(--surface)" }}
+                      >
+                        <tr
+                          className="border-b text-[13px] font-heading font-semibold"
+                          style={{ borderColor: "var(--border)", color: "var(--ink-muted)" }}
+                        >
+                          <th className="px-4 py-2.5 text-start">{tr.account}</th>
+                          <th className="px-4 py-2.5 text-start">{tr.memo}</th>
+                          <th className="px-4 py-2.5 text-end">{tr.debit}</th>
+                          <th className="px-4 py-2.5 text-end">{tr.credit}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
+                        {entry.lines.map((ln) => (
+                          <tr key={ln.id} style={{ borderColor: "var(--border)" }}>
+                            <td className="px-4 py-2.5 font-medium" style={{ color: "var(--ink)" }}>
+                              <span className="tabular-nums" style={{ color: "var(--ink-subtle)" }}>
+                                {ln.account_code}
+                              </span>{" "}
+                              · {ln.account_name}
+                            </td>
+                            <td className="px-4 py-2.5" style={{ color: "var(--ink-muted)" }}>
+                              {ln.memo ?? "—"}
+                            </td>
+                            <td
+                              className="px-4 py-2.5 text-end tabular-nums font-medium"
+                              style={{ color: Number(ln.debit) > 0 ? "var(--ink)" : "var(--ink-subtle)" }}
+                            >
+                              <span dir="ltr" className="inline-block">
+                                {Number(ln.debit) > 0 ? Number(ln.debit).toFixed(2) : "—"}
+                              </span>
+                            </td>
+                            <td
+                              className="px-4 py-2.5 text-end tabular-nums font-medium"
+                              style={{ color: Number(ln.credit) > 0 ? "var(--ink)" : "var(--ink-subtle)" }}
+                            >
+                              <span dir="ltr" className="inline-block">
+                                {Number(ln.credit) > 0 ? Number(ln.credit).toFixed(2) : "—"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr
+                          className="border-t font-heading font-semibold"
+                          style={{
+                            backgroundColor: "var(--surface-subtle)",
+                            borderColor: "var(--border-strong)",
+                            color: "var(--ink)",
+                          }}
+                        >
+                          <td className="px-4 py-2.5" colSpan={2}>
+                            {tr.totalLabel} ({entry.currency})
                           </td>
-                          <td className="px-4 py-2 text-slate-400">{ln.memo ?? "—"}</td>
-                          <td className="px-4 py-2 text-end font-mono text-emerald-300">
+                          <td className="px-4 py-2.5 text-end tabular-nums" style={{ color: "var(--green)" }}>
                             <span dir="ltr" className="inline-block">
-                              {Number(ln.debit) > 0 ? Number(ln.debit).toFixed(2) : "—"}
+                              {totalDr}
                             </span>
                           </td>
-                          <td className="px-4 py-2 text-end font-mono text-sky-300">
+                          <td className="px-4 py-2.5 text-end tabular-nums" style={{ color: "var(--green)" }}>
                             <span dir="ltr" className="inline-block">
-                              {Number(ln.credit) > 0 ? Number(ln.credit).toFixed(2) : "—"}
+                              {totalCr}
                             </span>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="border-t border-white/10 bg-slate-950/50 font-bold">
-                        <td className="px-4 py-2.5 text-slate-200" colSpan={2}>
-                          {tr.totalLabel} ({entry.currency})
-                        </td>
-                        <td className="px-4 py-2.5 text-end font-mono text-emerald-200">
-                          <span dir="ltr" className="inline-block">{totalDr}</span>
-                        </td>
-                        <td className="px-4 py-2.5 text-end font-mono text-sky-200">
-                          <span dir="ltr" className="inline-block">{totalCr}</span>
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                      </tfoot>
+                    </table>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
       ) : tab === "pos" ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {pos.map((po) => (
-            <div key={po.id} className="card-3d card-3d-hover rounded-2xl p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-mono text-sm font-bold text-white">
-                    {po.po_number}
-                  </div>
-                  <div className="text-xs text-slate-300 mt-0.5">
-                    {lang === "ar" ? po.vendor_name_ar : po.vendor_name_en} ({po.vendor_code})
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                    po.status === "OPEN"
-                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
-                      : "bg-rose-500/15 text-rose-300 border-rose-400/35"
-                  }`}
-                >
-                  {po.status}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                <span className="font-mono text-slate-200" dir="ltr">
-                  {po.total_amount} {po.currency}
-                </span>
-                <span>·</span>
-                <span dir="ltr">{po.expiry_date}</span>
-                <span>·</span>
-                {po.goods_receipts.length > 0 ? (
-                  po.goods_receipts.map((g) => (
-                    <span
-                      key={g.id}
-                      className="rounded-md bg-sky-500/15 border border-sky-400/25 px-1.5 py-0.5 font-mono text-sky-300"
-                    >
-                      {g.grn_number}
-                    </span>
-                  ))
-                ) : (
-                  <span className="rounded-md bg-amber-500/15 border border-amber-400/25 px-1.5 py-0.5 text-amber-300">
-                    {tr.noGrn}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-2 pt-2 border-t border-white/10">
-                {po.lines.map((ln) => {
-                  const recPct = pct(ln.received_qty, ln.ordered_qty);
-                  const billPct = pct(ln.billed_qty, ln.received_qty || ln.ordered_qty);
-                  return (
-                    <div
-                      key={ln.id}
-                      className="card-3d-inset rounded-xl px-3 py-2.5 text-[11px] space-y-2"
-                    >
-                      <div className="flex justify-between gap-2">
-                        <span className="font-semibold text-slate-100">
-                          <span className="font-mono text-slate-400 me-1">{ln.item_code}</span>
-                          {lang === "ar" ? ln.description_ar : ln.description_en}
-                        </span>
-                        <span className="font-mono text-slate-300 shrink-0" dir="ltr">
-                          {tr.unitPrice}: {ln.unit_price}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                          <span>
-                            {tr.received}: <span className="text-sky-300">{ln.received_qty}</span> /{" "}
-                            {ln.ordered_qty}
-                          </span>
-                          <span>
-                            {tr.billed}: <span className="text-emerald-300">{ln.billed_qty}</span> ·{" "}
-                            <span className="text-amber-300">
-                              {tr.vatCat}: {ln.vat_category}
-                            </span>
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all"
-                              style={{ width: `${recPct}%` }}
-                            />
-                          </div>
-                          <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all"
-                              style={{ width: `${billPct}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+        <div className="desk-surface rounded-xl overflow-hidden">
+          {filteredPos.length === 0 ? (
+            <div className="p-10 text-center text-[15px]" style={{ color: "var(--ink-muted)" }}>
+              {lang === "ar" ? "لا توجد أوامر شراء مطابقة." : "No purchase orders match your filter."}
             </div>
-          ))}
-        </div>
-      ) : (
-        <div className="card-3d rounded-2xl overflow-hidden">
-          {!isAdmin && (
-            <div className="px-4 py-2.5 bg-slate-900/90 text-xs text-slate-300 border-b border-white/10">
-              {tr.adminOnlyEdit}
+          ) : (
+            <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
+              <table className="w-full text-[15px] border-collapse">
+                <thead
+                  className="sticky top-0 z-10"
+                  style={{ backgroundColor: "var(--surface-subtle)" }}
+                >
+                  <tr
+                    className="border-b text-[13px] font-heading font-semibold"
+                    style={{ borderColor: "var(--border)", color: "var(--ink-muted)" }}
+                  >
+                    <th className="px-4 py-3 text-start">{tr.fieldPoNo}</th>
+                    <th className="px-4 py-3 text-start">{tr.colVendor}</th>
+                    <th className="px-4 py-3 text-start">
+                      {lang === "ar" ? "البنود والاستلام" : "Lines & receipts"}
+                    </th>
+                    <th className="px-4 py-3 text-end">{tr.colAmount}</th>
+                    <th className="px-4 py-3 text-end">{tr.colStatus}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
+                  {filteredPos.map((po) => (
+                    <tr key={po.id} className="align-top" style={{ borderColor: "var(--border)" }}>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <div className="font-heading font-semibold" style={{ color: "var(--ink)" }}>
+                          <span dir="ltr" className="inline-block">
+                            {po.po_number}
+                          </span>
+                        </div>
+                        <div className="text-[13px] tabular-nums" style={{ color: "var(--ink-subtle)" }}>
+                          {lang === "ar" ? "ينتهي" : "Expires"} {formatDateShort(po.expiry_date, lang)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="font-medium" style={{ color: "var(--ink)" }}>
+                          {lang === "ar" ? po.vendor_name_ar : po.vendor_name_en}
+                        </div>
+                        <div className="text-[13px]" style={{ color: "var(--ink-subtle)" }}>
+                          <span dir="ltr" className="inline-block">
+                            {po.vendor_code}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 min-w-[260px] space-y-2">
+                        {po.lines.map((ln) => {
+                          const recPct = pct(ln.received_qty, ln.ordered_qty);
+                          const billPct = pct(ln.billed_qty, ln.received_qty || ln.ordered_qty);
+                          return (
+                            <div key={ln.id} className="space-y-1 text-[14px]">
+                              <div className="flex flex-wrap justify-between gap-2">
+                                <span className="font-medium" style={{ color: "var(--ink)" }}>
+                                  {lang === "ar" ? ln.description_ar : ln.description_en}
+                                </span>
+                                <span className="tabular-nums text-[13px]" style={{ color: "var(--ink-muted)" }} dir="ltr">
+                                  {tr.received} {ln.received_qty}/{ln.ordered_qty} · {tr.billed} {ln.billed_qty}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--border)" }}>
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{ width: `${recPct}%`, backgroundColor: "var(--cobalt)" }}
+                                  />
+                                </div>
+                                <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--border)" }}>
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{ width: `${billPct}%`, backgroundColor: "var(--green)" }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {po.goods_receipts.length > 0 ? (
+                            po.goods_receipts.map((g) => (
+                              <span
+                                key={g.id}
+                                className="rounded-md px-2 py-0.5 text-[12px] font-semibold tabular-nums"
+                                style={{
+                                  backgroundColor: "var(--cobalt-soft)",
+                                  color: "var(--cobalt)",
+                                }}
+                                dir="ltr"
+                              >
+                                {g.grn_number}
+                              </span>
+                            ))
+                          ) : (
+                            <span
+                              className="rounded-md px-2 py-0.5 text-[12px] font-semibold"
+                              style={{ backgroundColor: "var(--yellow)", color: "var(--ink)" }}
+                            >
+                              {tr.noGrn}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-end whitespace-nowrap tabular-nums font-semibold" style={{ color: "var(--ink)" }}>
+                        <span dir="ltr" className="inline-block">
+                          {po.total_amount} {po.currency}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-end whitespace-nowrap">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[13px] font-semibold"
+                          style={
+                            po.status === "OPEN"
+                              ? { backgroundColor: "var(--green-soft)", color: "var(--green)" }
+                              : { backgroundColor: "var(--surface-subtle)", color: "var(--ink-muted)" }
+                          }
+                        >
+                          {po.status === "OPEN"
+                            ? lang === "ar"
+                              ? "مفتوح"
+                              : "Open"
+                            : lang === "ar"
+                              ? "مغلق"
+                              : "Closed"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-white/10 text-slate-400">
-                  <th className="px-4 py-3 text-start">{tr.colCode}</th>
+        </div>
+      ) : (
+        <div className="desk-surface rounded-xl overflow-hidden">
+          {!isAdmin && (
+            <div
+              className="px-4 py-2.5 border-b text-[14px] flex items-center gap-2"
+              style={{
+                backgroundColor: "var(--surface-subtle)",
+                borderColor: "var(--border)",
+                color: "var(--ink-muted)",
+              }}
+            >
+              <LockSimpleIcon size={16} />
+              <span>{tr.adminOnlyEdit}</span>
+            </div>
+          )}
+          <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
+            <table className="w-full text-[15px] border-collapse">
+              <thead
+                className="sticky top-0 z-10"
+                style={{ backgroundColor: "var(--surface-subtle)" }}
+              >
+                <tr
+                  className="border-b text-[13px] font-heading font-semibold"
+                  style={{ borderColor: "var(--border)", color: "var(--ink-muted)" }}
+                >
                   <th className="px-4 py-3 text-start">{tr.colVendor}</th>
                   <th className="px-4 py-3 text-start">{tr.colTaxId}</th>
                   <th className="px-4 py-3 text-start">{tr.colIban}</th>
@@ -403,31 +822,39 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
                   {isAdmin && <th className="px-4 py-3 text-end">{tr.colAction}</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
-                {vendors.map((v) => {
+              <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
+                {filteredVendors.map((v) => {
                   const isEditing = editingVendorId === v.id;
                   return (
-                    <tr key={v.id} className="hover:bg-white/[0.02] transition">
-                      <td className="px-4 py-3 font-mono text-slate-300">{v.code}</td>
-                      <td className="px-4 py-3 text-slate-100 font-medium">
-                        {lang === "ar" ? v.name_ar : v.name_en}
-                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                          {v.country_code} · {v.currency}
+                    <tr key={v.id} className="hover:bg-[#F5F8FF] transition-colors" style={{ borderColor: "var(--border)" }}>
+                      <td className="px-4 py-3.5">
+                        <div className="font-medium" style={{ color: "var(--ink)" }}>
+                          {lang === "ar" ? v.name_ar : v.name_en}
+                        </div>
+                        <div className="text-[13px]" style={{ color: "var(--ink-subtle)" }}>
+                          <span dir="ltr" className="inline-block">
+                            {v.code} · {v.country_code} · {v.currency}
+                          </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-start font-mono text-slate-300">
+                      <td className="px-4 py-3.5 tabular-nums" style={{ color: "var(--ink)" }}>
                         <span dir="ltr" className="inline-block">
                           {v.tax_id}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-start font-mono text-slate-300">
+                      <td className="px-4 py-3.5 tabular-nums" style={{ color: "var(--ink)" }}>
                         {isEditing ? (
                           <input
                             type="text"
                             dir="ltr"
                             value={editIban}
                             onChange={(e) => setEditIban(e.target.value)}
-                            className="card-3d-inset w-60 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
+                            className="w-64 rounded-lg border px-2.5 py-1.5 text-[14px]"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              borderColor: "var(--cobalt)",
+                              color: "var(--ink)",
+                            }}
                           />
                         ) : (
                           <span dir="ltr" className="inline-block">
@@ -435,52 +862,49 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         {isEditing ? (
                           <select
                             value={editStatus}
                             onChange={(e) => setEditStatus(e.target.value)}
-                            className="card-3d-inset rounded-lg px-2 py-1.5 text-xs text-slate-100"
+                            className="rounded-lg border px-2.5 py-1.5 text-[14px]"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              borderColor: "var(--cobalt)",
+                              color: "var(--ink)",
+                            }}
                           >
-                            <option value="APPROVED" className="bg-slate-950">
-                              APPROVED
+                            <option value="APPROVED">{lang === "ar" ? "معتمد" : "Approved"}</option>
+                            <option value="PENDING">
+                              {lang === "ar" ? "بانتظار الاعتماد" : "Pending"}
                             </option>
-                            <option value="PENDING" className="bg-slate-950">
-                              PENDING
-                            </option>
-                            <option value="BLOCKED" className="bg-slate-950">
-                              BLOCKED
-                            </option>
+                            <option value="BLOCKED">{lang === "ar" ? "موقوف" : "Blocked"}</option>
                           </select>
                         ) : (
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                              v.status === "APPROVED"
-                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
-                                : v.status === "PENDING"
-                                  ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
-                                  : "bg-rose-500/15 text-rose-300 border-rose-400/30"
-                            }`}
-                          >
-                            {v.status}
-                          </span>
+                          vendorStatusBadge(v.status)
                         )}
                       </td>
                       {isAdmin && (
-                        <td className="px-4 py-3 text-end">
+                        <td className="px-4 py-3.5 text-end whitespace-nowrap">
                           {isEditing ? (
-                            <div className="flex justify-end gap-1.5">
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
+                                disabled={submitting}
                                 onClick={() => void saveVendorEdit(v.id)}
-                                className="btn-3d btn-3d-emerald rounded-lg px-2.5 py-1 text-[11px]"
+                                className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-white cursor-pointer"
+                                style={{ backgroundColor: "var(--green)" }}
                               >
                                 {tr.saveVendor}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingVendorId(null)}
-                                className="btn-3d btn-3d-slate rounded-lg px-2.5 py-1 text-[11px]"
+                                className="rounded-lg border px-3 py-1.5 text-[13px] font-medium cursor-pointer"
+                                style={{
+                                  borderColor: "var(--border-strong)",
+                                  color: "var(--ink)",
+                                }}
                               >
                                 {tr.cancel}
                               </button>
@@ -493,9 +917,15 @@ export function LedgerView({ lang, token, user, onLedgerChanged }: Props) {
                                 setEditStatus(v.status);
                                 setEditIban(v.iban);
                               }}
-                              className="btn-3d btn-3d-slate rounded-lg px-2.5 py-1 text-[11px]"
+                              className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-[13px] font-semibold cursor-pointer"
+                              style={{
+                                borderColor: "var(--border-strong)",
+                                backgroundColor: "var(--surface)",
+                                color: "var(--ink)",
+                              }}
                             >
-                              {tr.editVendor}
+                              <PencilSimpleIcon size={14} />
+                              <span>{tr.editVendor}</span>
                             </button>
                           )}
                         </td>

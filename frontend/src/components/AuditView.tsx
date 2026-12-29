@@ -1,25 +1,21 @@
-import { useEffect, useState } from "react";
+import {
+  ArrowCounterClockwiseIcon,
+  CaretDownIcon,
+  CheckCircleIcon,
+  CircleNotchIcon,
+  InfoIcon,
+  MagnifyingGlassIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { t } from "../i18n";
 import type { AuditEvent, Lang } from "../types";
+import { formatDateTimeShort, friendlyEventLabel } from "../utils/plainCopy";
 
 interface Props {
   lang: Lang;
   token: string;
-}
-
-function formatTimestamp(iso: string, lang: Lang): string {
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
 }
 
 export function AuditView({ lang, token }: Props) {
@@ -27,6 +23,8 @@ export function AuditView({ lang, token }: Props) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [corrFilter, setCorrFilter] = useState("");
   const [entityFilter, setEntityFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("ALL");
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,12 +49,91 @@ export function AuditView({ lang, token }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  const distinctActions = useMemo(
+    () => Array.from(new Set(events.map((e) => e.action))).sort(),
+    [events]
+  );
+
+  const visibleEvents = useMemo(() => {
+    if (actionFilter === "ALL") return events;
+    return events.filter((e) => e.action === actionFilter);
+  }, [events, actionFilter]);
+
+  function eventBadge(action: string) {
+    const label = friendlyEventLabel(action, lang);
+    if (action.includes("FAILED") || action.includes("REJECTED")) {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap"
+          style={{ backgroundColor: "var(--red-soft)", color: "var(--red)" }}
+        >
+          <XCircleIcon size={14} weight="fill" />
+          <span>{label}</span>
+        </span>
+      );
+    }
+    if (action.includes("POSTED") || action.includes("APPROVED") || action.includes("RESUMED")) {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap"
+          style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+        >
+          <CheckCircleIcon size={14} weight="fill" />
+          <span>{label}</span>
+        </span>
+      );
+    }
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap"
+        style={{ backgroundColor: "var(--cobalt-soft)", color: "var(--cobalt)" }}
+      >
+        <InfoIcon size={14} weight="fill" />
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  function friendlyActor(role: string, userId: number | null | undefined): string {
+    const r =
+      role === "admin"
+        ? tr.roleAdmin
+        : role === "reviewer"
+          ? tr.roleReviewer
+          : role === "service"
+            ? lang === "ar"
+              ? "النظام الآلي"
+              : "Automation"
+            : role;
+    return userId ? `${r} (#${userId})` : r;
+  }
+
+  function friendlyEntity(entityType: string, entityId: string): string {
+    const en: Record<string, string> = {
+      document: "Invoice",
+      journal_entry: "Ledger entry",
+      vendor: "Supplier",
+    };
+    const ar: Record<string, string> = {
+      document: "فاتورة",
+      journal_entry: "قيد محاسبي",
+      vendor: "مورد",
+    };
+    const label = (lang === "ar" ? ar : en)[entityType] || entityType;
+    return `${label} #${entityId}`;
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="card-3d rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-white">{tr.auditTitle}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">{tr.auditSubtitle}</p>
+    <div className="space-y-6">
+      {/* Header + Search & Filters */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-heading font-bold text-2xl sm:text-[28px] tracking-tight" style={{ color: "var(--ink)" }}>
+            {tr.auditTitle}
+          </h1>
+          <p className="text-[15px]" style={{ color: "var(--ink-muted)" }}>
+            {tr.auditSubtitle}
+          </p>
         </div>
 
         <form
@@ -66,100 +143,200 @@ export function AuditView({ lang, token }: Props) {
           }}
           className="flex flex-wrap items-center gap-2"
         >
-          <input
-            type="text"
-            dir="ltr"
-            value={corrFilter}
-            onChange={(e) => setCorrFilter(e.target.value)}
-            placeholder={tr.searchCorrelation}
-            className="card-3d-inset rounded-xl px-3 py-2 text-xs text-slate-100"
-          />
+          <div className="relative">
+            <MagnifyingGlassIcon
+              size={16}
+              color="var(--ink-subtle)"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3"
+            />
+            <input
+              type="text"
+              dir="ltr"
+              value={corrFilter}
+              onChange={(e) => setCorrFilter(e.target.value)}
+              placeholder={tr.searchCorrelation}
+              className="rounded-lg border ps-9 pe-3 py-2 text-[14px] w-48"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            />
+          </div>
+
           <input
             type="text"
             dir="ltr"
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
             placeholder={tr.searchEntity}
-            className="card-3d-inset w-28 rounded-xl px-3 py-2 text-xs text-slate-100"
+            className="rounded-lg border px-3 py-2 text-[14px] w-36"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border-strong)",
+              color: "var(--ink)",
+            }}
           />
+
+          <select
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            aria-label="Filter event type"
+            className="rounded-lg border px-3 py-2 text-[14px]"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border-strong)",
+              color: "var(--ink)",
+            }}
+          >
+            <option value="ALL">{lang === "ar" ? "كل الأحداث" : "All events"}</option>
+            {distinctActions.map((act) => (
+              <option key={act} value={act}>
+                {friendlyEventLabel(act, lang)}
+              </option>
+            ))}
+          </select>
+
           <button
             type="submit"
-            className="btn-3d btn-3d-emerald rounded-xl px-3.5 py-2 text-xs"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[14px] font-semibold text-white cursor-pointer"
+            style={{ backgroundColor: "var(--cobalt)" }}
           >
-            {tr.refresh}
+            <ArrowCounterClockwiseIcon size={15} weight="bold" />
+            <span>{tr.refresh}</span>
           </button>
         </form>
       </div>
 
       {error && (
-        <div className="card-3d rounded-2xl border-rose-400/45 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-          {error}
+        <div
+          role="alert"
+          className="rounded-xl border px-4 py-3 text-[15px] flex items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--red-soft)",
+            borderColor: "var(--red-border)",
+            color: "var(--ink)",
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <XCircleIcon size={19} weight="fill" color="var(--red)" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="text-[14px] font-semibold cursor-pointer"
+            style={{ color: "var(--red)" }}
+          >
+            {tr.recentRetry}
+          </button>
         </div>
       )}
 
-      <div className="card-3d rounded-2xl overflow-hidden">
+      {/* Clean Ruled History Table with Sticky Header */}
+      <div className="desk-surface rounded-xl overflow-hidden">
         {loading ? (
-          <div className="p-10 text-center text-xs text-slate-400">{tr.loadingText}</div>
-        ) : events.length === 0 ? (
-          <div className="p-10 text-center text-xs text-slate-400">{tr.noAuditEvents}</div>
+          <div className="p-10 text-center text-[15px] flex items-center justify-center gap-2.5" style={{ color: "var(--ink-muted)" }}>
+            <CircleNotchIcon size={20} className="animate-spin" color="var(--cobalt)" />
+            <span>{tr.loadingText}</span>
+          </div>
+        ) : visibleEvents.length === 0 ? (
+          <div className="p-10 text-center text-[15px]" style={{ color: "var(--ink-muted)" }}>
+            {tr.noAuditEvents}
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-white/10 text-slate-400">
-                  <th className="px-4 py-3 text-start">{tr.colId}</th>
+          <div className="overflow-x-auto max-h-[72vh] overflow-y-auto">
+            <table className="w-full text-[15px] border-collapse">
+              <thead
+                className="sticky top-0 z-10"
+                style={{ backgroundColor: "var(--surface-subtle)" }}
+              >
+                <tr
+                  className="border-b text-[13px] font-heading font-semibold"
+                  style={{ borderColor: "var(--border)", color: "var(--ink-muted)" }}
+                >
                   <th className="px-4 py-3 text-start">{tr.colTime}</th>
                   <th className="px-4 py-3 text-start">{tr.colActionAudit}</th>
                   <th className="px-4 py-3 text-start">{tr.colEntity}</th>
                   <th className="px-4 py-3 text-start">{tr.colActor}</th>
-                  <th className="px-4 py-3 text-start">{tr.colCorr}</th>
-                  <th className="px-4 py-3 text-start">{tr.colPayload}</th>
+                  <th className="px-4 py-3 text-end">{tr.detailsToggle}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
-                {events.map((ev) => (
-                  <tr key={ev.id} className="align-top hover:bg-white/[0.02] transition">
-                    <td className="px-4 py-2.5 font-mono text-slate-400">#{ev.id}</td>
-                    <td className="px-4 py-2.5 text-start font-mono text-[11px] text-slate-300 whitespace-nowrap">
-                      <span dir="ltr" className="inline-block">
-                        {formatTimestamp(ev.created_at, lang)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span
-                        className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ${
-                          ev.action.includes("FAILED") || ev.action.includes("REJECTED")
-                            ? "bg-rose-500/15 border-rose-400/30 text-rose-300"
-                            : ev.action.includes("RESUMED") || ev.action.includes("POSTED")
-                              ? "bg-emerald-500/15 border-emerald-400/30 text-emerald-300"
-                              : "bg-slate-800/80 border-white/10 text-sky-300"
-                        }`}
+              <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
+                {visibleEvents.map((ev) => {
+                  const open = expandedId === ev.id;
+                  return (
+                    <tr
+                      key={ev.id}
+                      className="align-top hover:bg-[#F5F8FF] transition-colors"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <td
+                        className="px-4 py-3 whitespace-nowrap tabular-nums text-[14px]"
+                        style={{ color: "var(--ink-muted)" }}
                       >
-                        {ev.action}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-slate-300 whitespace-nowrap">
-                      {ev.entity_type} #{ev.entity_id}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">
-                      {ev.actor_role}
-                      {ev.actor_user_id ? ` (#${ev.actor_user_id})` : ""}
-                    </td>
-                    <td className="px-4 py-2.5 text-start font-mono text-slate-400">
-                      <span dir="ltr" className="inline-block">
-                        {ev.correlation_id}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <pre
-                        dir="ltr"
-                        className="max-w-md overflow-x-auto text-[10px] font-mono text-slate-300 whitespace-pre-wrap"
-                      >
-                        {ev.payload ? JSON.stringify(ev.payload) : "—"}
-                      </pre>
-                    </td>
-                  </tr>
-                ))}
+                        {formatDateTimeShort(ev.created_at, lang)}
+                      </td>
+                      <td className="px-4 py-3">{eventBadge(ev.action)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap font-medium" style={{ color: "var(--ink)" }}>
+                        {friendlyEntity(ev.entity_type, ev.entity_id)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap" style={{ color: "var(--ink-muted)" }}>
+                        {friendlyActor(ev.actor_role, ev.actor_user_id)}
+                      </td>
+                      <td className="px-4 py-3 text-end">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(open ? null : ev.id)}
+                          aria-expanded={open}
+                          className="inline-flex items-center gap-1 text-[14px] font-medium cursor-pointer"
+                          style={{ color: "var(--cobalt)" }}
+                        >
+                          <span>{tr.detailsToggle}</span>
+                          <CaretDownIcon
+                            size={14}
+                            className={`transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+                          />
+                        </button>
+
+                        {open && (
+                          <div
+                            className="mt-2.5 text-start rounded-lg border p-3 text-[13px] space-y-1.5"
+                            style={{
+                              backgroundColor: "var(--surface-subtle)",
+                              borderColor: "var(--border)",
+                              color: "var(--ink)",
+                            }}
+                          >
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <span style={{ color: "var(--ink-muted)" }}>{tr.colCorr}</span>
+                              <span dir="ltr">{ev.correlation_id}</span>
+                            </div>
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <span style={{ color: "var(--ink-muted)" }}>
+                                {lang === "ar" ? "رمز الحدث" : "Event code"}
+                              </span>
+                              <span dir="ltr">{ev.action}</span>
+                            </div>
+                            {ev.payload && (
+                              <pre
+                                dir="ltr"
+                                className="mt-1 max-w-md overflow-x-auto rounded border p-2 text-[12px] whitespace-pre-wrap"
+                                style={{
+                                  backgroundColor: "var(--surface)",
+                                  borderColor: "var(--border)",
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                {JSON.stringify(ev.payload, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
