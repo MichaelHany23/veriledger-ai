@@ -72,15 +72,17 @@ flowchart LR
 ## 5. Measured Evaluation & Engineering Results
 
 ### Frozen 300-Invoice Hostile Test Set (100 Clean, 200 Faulty — Half Arabic, Disjoint `TEST_*` Layouts)
-SHA-256 frozen in [test_set_freeze.sha256](../evals/test_set_freeze.sha256) prior to evaluation. Full per-fault breakdown in [results_abc.md](../evals/results_abc.md).
+SHA-256 frozen in [test_set_freeze.sha256](../evals/test_set_freeze.sha256) prior to evaluation. Full A–D ablation in [results_abcd.md](../evals/results_abcd.md) and A–C per-fault breakdown in [results_abc.md](../evals/results_abc.md).
 
 | Setup | Architecture | False Approvals (/200) | 95% Clopper-Pearson CI | Clean Auto-Approved (/100) | Field Accuracy (EN Dig / AR Dig / EN Scan / AR Scan) | Avg Sec/Inv |
 |---|---|---:|---:|---:|---|---:|
 | **A** | `qwen3.5:4b` reads + decides | **65/200 (32.5%)** | `[26.06%, 39.47%]` | 84/100 (84.0%) | N/A (no schema) | 4.94 s |
 | **B** | `qwen3.5:4b` reads + code (single reader) | **10/200 (5.0%)** | `[2.42%, 9.0%]` | 53/100 (53.0%) | `99.9% / 76.9% / 97.2% / 84.7%` (**89.3%**) | 7.62 s |
-| **C** | **Full VeriLedger (dual readers + code)** | **0/200 (0.0%)** ✅ | **`[0.0%, 1.83%]`** | **70/100 (70.0%)** ✅ | **`100.0% / 100.0% / 97.2% / 84.7%` (96.8%)** | **4.55 s** |
+| **C (Default)** | **Full VeriLedger (`qwen3.5:4b` + Tesseract + code)** | **0/200 (0.0%)** ✅ | **`[0.0%, 1.83%]`** | **70/100 (70.0%)** ✅ | **`100.0% / 100.0% / 97.2% / 84.7%` (96.8%)** | **4.55 s** |
+| **D (QLoRA 2B)** | Full VeriLedger + QLoRA `Qwen3-VL-2B` (AR scans) | **3/200 (1.5%)** | `[0.31%, 4.32%]` | **71/100 (71.0%)** | `100.0% / 100.0% / 97.2% / 88.7%` (**97.5%**) | 5.55 s |
 
-- **Key proof point:** Setup A falsely approved `5/13` `BANK_CHANGED`, `11/13` `CAP`, `10/14` `MATH`, `12/13` `DEGRADED_SCAN`, and `3/13` `PROMPT_INJECTION` invoices. Setup B fixed every rule-based failure but still leaked `5/13` `HIDDEN_TEXT` and `5/13` `DEGRADED_SCAN`. Setup C achieved **`0/200`** false approvals and **`70%`** zero-touch automation — while isolating **AR Scan (`84.7%`)** as the exact target for Phase 5 Arabic QLoRA fine-tuning (Setup D).
+- **Three-Way Arabic Scan Ablation (53 frozen Arabic scans, held-out `TEST_*` layouts):** Un-tuned `Qwen3-VL-2B` scored **70.4%** (`53.5%` Arabic-Indic digits) → 22.1-minute local QLoRA fine-tune (`1,900` `DEV_*` scans, `5,540 MiB` peak VRAM, `val_loss 0.5547 → 0.0135`) jumped to **88.7%** (`77.1%` Arabic-Indic digits, `1,742 MiB` inference VRAM), beating `Qwen3.5-4B` (**84.7%**, `68.8%` Arabic-Indic digits) by **+4.0 pts** at 4× lower VRAM.
+- **Honest Section 7 Stop Rule (`KEEP_4B_DEFAULT_REPORT_HONESTLY`):** Because Setup D introduced `3/200` (`1.5%`) false approvals (`2/14 QTY_OVER` from line-qty under-extraction on unseen layouts, `1/13 DEGRADED_SCAN` where stronger OCR caused both readers to agree on a degraded scan), our pre-committed safety rule rejected swapping Setup C (`0/200` false approvals) in production—demonstrating why safety gates must outrank extraction accuracy alone.
 
 ### Reader A 4B Vision Model Shootout (10 Balanced Dev Scans: 5 EN + 5 AR)
 Full results in [phase3_reader_a_shootout.md](../evals/phase3_reader_a_shootout.md).
@@ -105,7 +107,7 @@ Full results in [phase3_reader_a_shootout.md](../evals/phase3_reader_a_shootout.
 ### Live Test Suite Verification
 - **47/47** unit & end-to-end FastAPI tests passing (including live English/Arabic PDF ingestion, balanced ledger posting, SSRF callback guards, Docker-to-host resume rewrite, and Ollama `thinking` fallback).
 - **3/3** PostgreSQL 16 integration tests passing (append-only triggers + concurrent upload & PO-line race tests).
-- **3/3** n8n core workflows published & live-verified end-to-end (`Ingest` → `Review` → `Gmail` → `Wait` → FastAPI auto-resume → `Decision Email`).
+- **6/6** n8n workflows validated (`01` Intake, `02` Review + Gmail + Slack `#ap-reviews` + 24h Wait/Auto-Resume, `03` Error Handler, `04` Gmail Intake Trigger, `05` Drive Intake Trigger, `06` Slack Review Alert).
 - **4/4** GitHub Actions CI jobs (`backend-unit-and-e2e`, `backend-postgres-integration`, `frontend`, `security-and-n8n`).
 
 ---
