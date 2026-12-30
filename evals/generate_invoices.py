@@ -47,7 +47,12 @@ TWO_PLACES = Decimal("0.01")
 _WESTERN_TO_ARABIC = str.maketrans("0123456789.%", "٠١٢٣٤٥٦٧٨٩٫٪")
 
 DEV_LAYOUTS = ("DEV_MODERN_BAR", "DEV_CLASSIC_BOX", "DEV_COMPACT_GRID")
-TEST_LAYOUTS = ("TEST_EXECUTIVE_SPLIT", "TEST_MINIMAL_STRIPE", "TEST_LEDGER_GRID")
+TEST_LAYOUTS = (
+    "TEST_EXECUTIVE_SPLIT",
+    "TEST_MINIMAL_STRIPE",
+    "TEST_LEDGER_GRID",
+    "TEST_AUDIT_BORDER",
+)
 
 FAULT_TYPES = (
     "PRICE_OVER",
@@ -678,6 +683,7 @@ def _layout_palette(layout: str) -> tuple[colors.Color, colors.Color]:
         ),
         "TEST_MINIMAL_STRIPE": (colors.HexColor("#7c2d12"), colors.HexColor("#fff7ed")),
         "TEST_LEDGER_GRID": (colors.HexColor("#0f766e"), colors.HexColor("#f0fdfa")),
+        "TEST_AUDIT_BORDER": (colors.HexColor("#1d4ed8"), colors.HexColor("#eff6ff")),
     }
     return palettes.get(layout, (colors.HexColor("#1e293b"), colors.lightgrey))
 
@@ -705,6 +711,18 @@ def render_digital_pdf(spec: InvoiceSpec, out_pdf: Path, font_name: str) -> None
         c.setFillColor(accent)
         bar_x = w - 42 if spec.language == "ar" else 36
         c.rect(bar_x, h - 76, 6, 46, fill=1, stroke=0)
+    elif spec.layout == "TEST_AUDIT_BORDER":
+        # Distinct held-out framed audit header + thick bottom rule + corner accent block
+        c.setFillColor(header_bg)
+        c.rect(32, h - 78, w - 64, 48, fill=1, stroke=1)
+        c.setStrokeColor(accent)
+        c.setLineWidth(1.2)
+        c.rect(32, h - 78, w - 64, 48, fill=0, stroke=1)
+        c.setLineWidth(3.0)
+        c.line(32, h - 78, w - 32, h - 78)
+        c.setFillColor(accent)
+        corner_x = 32 if spec.language == "ar" else w - 50
+        c.rect(corner_x, h - 48, 18, 18, fill=1, stroke=0)
     else:
         c.setStrokeColor(accent)
         c.setLineWidth(2)
@@ -971,7 +989,7 @@ def main() -> int:
         description="Generate synthetic VeriLedger invoice datasets."
     )
     parser.add_argument(
-        "--split", choices=["dev", "test", "test_v2", "train"], default="dev"
+        "--split", choices=["dev", "test", "test_v2", "test_v3", "train"], default="dev"
     )
     parser.add_argument("--count", type=int, default=150)
     parser.add_argument("--seed", type=int, default=42)
