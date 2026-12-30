@@ -118,26 +118,40 @@ def _match_invoice_lines_to_po(
     inv_lines: list[ExtractedLine],
     po_lines: list[POLine],
 ) -> tuple[list[MatchedLine], list[ExtractedLine]]:
-    """Match extracted invoice lines to PO lines by item_code first, then positional fallback."""
+    """Match invoice lines to PO lines by explicit item_code first, then safe positional fallback.
+
+    Pass 1 matches all lines with explicit item_codes (allowing multiple invoice lines
+    referencing the same item_code to match that PO line so combined quantities are summed).
+    Pass 2 applies positional fallback ONLY to uncoded lines when line counts match and the
+    target PO line was NOT already claimed by an explicit code or another positional line.
+    """
     by_code = {pl.item_code.strip().upper(): pl for pl in po_lines}
+    resolved: list[POLine | None] = [None] * len(inv_lines)
+    claimed_po_ids: set[int] = set()
+
+    # Pass 1: explicit item_code matches
+    for idx, il in enumerate(inv_lines):
+        if il.item_code and il.item_code.strip():
+            po_line = by_code.get(il.item_code.strip().upper())
+            if po_line is not None:
+                resolved[idx] = po_line
+                claimed_po_ids.add(po_line.id)
+
+    # Pass 2: positional fallback only for uncoded lines when counts match and slot is unclaimed
+    if len(inv_lines) == len(po_lines):
+        for idx, il in enumerate(inv_lines):
+            if resolved[idx] is None and not (il.item_code and il.item_code.strip()):
+                candidate = po_lines[idx]
+                if candidate.id not in claimed_po_ids:
+                    resolved[idx] = candidate
+                    claimed_po_ids.add(candidate.id)
+
     matched: list[MatchedLine] = []
     unmatched: list[ExtractedLine] = []
-    used_po_ids: set[int] = set()
-
-    for idx, il in enumerate(inv_lines):
-        po_line: POLine | None = None
-        if il.item_code:
-            po_line = by_code.get(il.item_code.strip().upper())
-        if po_line is None and len(inv_lines) == len(po_lines):
-            candidate = po_lines[idx]
-            if candidate.id not in used_po_ids:
-                po_line = candidate
-
+    for il, po_line in zip(inv_lines, resolved, strict=True):
         if po_line is None:
             unmatched.append(il)
             continue
-
-        used_po_ids.add(po_line.id)
         received = sum((gl.received_qty for gl in po_line.grn_lines), Decimal(0))
         remaining = received - po_line.billed_qty
         matched.append(
@@ -448,25 +462,45 @@ def evaluate_invoice(
                 )
 
             price_tol_mult = Decimal(1) + (cfg.price_tolerance_pct / Decimal(100))
+
+            # Bug 2 fix: sum invoice quantities per matched po_line.id so repeated lines cannot
+            # bypass the remaining billable quantity limit.
+            grouped_by_po_line: dict[int, list[MatchedLine]] = {}
+            for ml in matched_lines:
+                grouped_by_po_line.setdefault(ml.po_line.id, []).append(ml)
+
+            if po.goods_receipts:
+                for group in grouped_by_po_line.values():
+                    first = group[0]
+                    pl = first.po_line
+                    qty_values = [
+                        ml.invoice_line.quantity
+                        for ml in group
+                        if ml.invoice_line.quantity is not None
+                    ]
+                    if qty_values:
+                        total_billed_on_inv = sum(qty_values, Decimal(0))
+                        if total_billed_on_inv > first.remaining_billable_qty:
+                            discrepancies.append(
+                                DiscrepancyItem(
+                                    code="QTY_OVER",
+                                    severity="REVIEW",
+                                    field_name=f"line:{pl.item_code}.quantity",
+                                    expected_value=f"<= {first.remaining_billable_qty}",
+                                    actual_value=str(total_billed_on_inv),
+                                    message=(
+                                        f"Line {pl.item_code}: combined billed qty "
+                                        f"{total_billed_on_inv} across {len(qty_values)} "
+                                        f"invoice line(s) exceeds remaining unbilled received "
+                                        f"qty {first.remaining_billable_qty} (received "
+                                        f"{first.received_qty}, already billed {pl.billed_qty})."
+                                    ),
+                                )
+                            )
+
             for ml in matched_lines:
                 il = ml.invoice_line
                 pl = ml.po_line
-                if il.quantity is not None and po.goods_receipts:
-                    if il.quantity > ml.remaining_billable_qty:
-                        discrepancies.append(
-                            DiscrepancyItem(
-                                code="QTY_OVER",
-                                severity="REVIEW",
-                                field_name=f"line:{pl.item_code}.quantity",
-                                expected_value=f"<= {ml.remaining_billable_qty}",
-                                actual_value=str(il.quantity),
-                                message=(
-                                    f"Line {pl.item_code}: billed qty {il.quantity} exceeds "
-                                    f"remaining unbilled received qty {ml.remaining_billable_qty} "
-                                    f"(received {ml.received_qty}, already billed {pl.billed_qty})."
-                                ),
-                            )
-                        )
                 if il.unit_price is not None:
                     max_price = q2(pl.unit_price * price_tol_mult)
                     if il.unit_price > max_price:
@@ -499,12 +533,62 @@ def evaluate_invoice(
                 )
             )
 
-    # 6. MATH — qty * price = line_total, sum(lines) = net, net + vat = total (±math_tolerance)
+    # 6. Line completeness & MATH — fail closed on missing/non-positive line values and net sum
     tol = cfg.math_tolerance
     line_sum = Decimal("0.00")
     all_lines_have_totals = bool(extracted.lines)
     for idx, ln in enumerate(extracted.lines, start=1):
-        if ln.quantity is not None and ln.unit_price is not None and ln.line_total is not None:
+        missing_line_attrs: list[str] = []
+        if ln.quantity is None:
+            missing_line_attrs.append("quantity")
+        if ln.unit_price is None:
+            missing_line_attrs.append("unit_price")
+        if ln.line_total is None:
+            missing_line_attrs.append("line_total")
+
+        for attr in missing_line_attrs:
+            discrepancies.append(
+                DiscrepancyItem(
+                    code="FIELD_MISSING",
+                    severity="REVIEW",
+                    field_name=f"line[{idx}].{attr}",
+                    expected_value="positive numeric value",
+                    actual_value="missing",
+                    message=f"Line {idx} is missing required field '{attr}'.",
+                )
+            )
+
+        if ln.quantity is not None and ln.quantity <= Decimal(0):
+            discrepancies.append(
+                DiscrepancyItem(
+                    code="MATH",
+                    severity="REVIEW",
+                    field_name=f"line[{idx}].quantity",
+                    expected_value="> 0",
+                    actual_value=str(ln.quantity),
+                    message=f"Line {idx} quantity ({ln.quantity}) must be greater than zero.",
+                )
+            )
+        if ln.unit_price is not None and ln.unit_price <= Decimal(0):
+            discrepancies.append(
+                DiscrepancyItem(
+                    code="MATH",
+                    severity="REVIEW",
+                    field_name=f"line[{idx}].unit_price",
+                    expected_value="> 0",
+                    actual_value=f"{ln.unit_price:.2f}",
+                    message=(
+                        f"Line {idx} unit price ({ln.unit_price:.2f}) must be greater than zero."
+                    ),
+                )
+            )
+
+        if not missing_line_attrs:
+            assert (
+                ln.quantity is not None
+                and ln.unit_price is not None
+                and ln.line_total is not None
+            )
             expected_lt = q2(ln.quantity * ln.unit_price)
             if abs(expected_lt - q2(ln.line_total)) > tol:
                 discrepancies.append(
@@ -524,8 +608,22 @@ def evaluate_invoice(
         else:
             all_lines_have_totals = False
 
-    if all_lines_have_totals and extracted.net is not None:
-        if abs(line_sum - q2(extracted.net)) > tol:
+    if extracted.net is not None:
+        if not all_lines_have_totals:
+            discrepancies.append(
+                DiscrepancyItem(
+                    code="MATH",
+                    severity="REVIEW",
+                    field_name="net",
+                    expected_value="verifiable sum of complete line totals",
+                    actual_value=f"{extracted.net:.2f}",
+                    message=(
+                        f"Cannot verify invoice net ({extracted.net:.2f}) because line totals "
+                        "are missing or incomplete."
+                    ),
+                )
+            )
+        elif abs(line_sum - q2(extracted.net)) > tol:
             discrepancies.append(
                 DiscrepancyItem(
                     code="MATH",

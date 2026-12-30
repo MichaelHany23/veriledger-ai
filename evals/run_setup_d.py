@@ -7,6 +7,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import shutil
@@ -74,11 +75,12 @@ def _coerce_extracted_invoice(raw: dict[str, Any] | None) -> ExtractedInvoice | 
         for item in raw_lines:
             if not isinstance(item, dict):
                 continue
+            qty_raw = item.get("qty") if item.get("qty") is not None else item.get("quantity")
             lines_out.append(
                 ExtractedLine(
                     item_code=str(item.get("sku") or item.get("item_code") or "") or None,
                     description=str(item.get("description") or "") or None,
-                    qty=_to_decimal(item.get("qty")),
+                    quantity=_to_decimal(qty_raw),
                     unit_price=_to_decimal(item.get("unit_price")),
                     line_total=_to_decimal(item.get("line_total")),
                 )
@@ -234,9 +236,9 @@ def _ar_scan_summary(
     }
 
 
-def _verify_freeze() -> str:
-    expected_hash = FREEZE_FILE.read_text(encoding="utf-8").strip().split()[0]
-    actual_hash = hashlib.sha256(MANIFEST_PATH.read_bytes()).hexdigest()
+def _verify_freeze(manifest_path: Path, freeze_file: Path) -> str:
+    expected_hash = freeze_file.read_text(encoding="utf-8").strip().split()[0]
+    actual_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     assert actual_hash == expected_hash, (
         f"Frozen test manifest hash mismatch! expected={expected_hash}, actual={actual_hash}"
     )
@@ -244,10 +246,30 @@ def _verify_freeze() -> str:
 
 
 def main() -> int:
-    freeze_sha = _verify_freeze()
+    parser = argparse.ArgumentParser(description="Evaluate Setup D and generate A-D report.")
+    parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
+    parser.add_argument("--freeze-file", type=Path, default=FREEZE_FILE)
+    parser.add_argument("--results-abc", type=Path, default=RESULTS_ABC_JSON)
+    parser.add_argument("--cache-dir", type=Path, default=REPO_ROOT / "data" / "test" / ".eval_cache")
+    parser.add_argument("--out-json", type=Path, default=OUT_JSON)
+    parser.add_argument("--out-md", type=Path, default=OUT_MD)
+    args = parser.parse_args()
+
+    manifest_path = args.manifest if args.manifest.is_absolute() else REPO_ROOT / args.manifest
+    freeze_file = (
+        args.freeze_file if args.freeze_file.is_absolute() else REPO_ROOT / args.freeze_file
+    )
+    results_abc_path = (
+        args.results_abc if args.results_abc.is_absolute() else REPO_ROOT / args.results_abc
+    )
+    cache_dir = args.cache_dir if args.cache_dir.is_absolute() else REPO_ROOT / args.cache_dir
+    out_json = args.out_json if args.out_json.is_absolute() else REPO_ROOT / args.out_json
+    out_md = args.out_md if args.out_md.is_absolute() else REPO_ROOT / args.out_md
+
+    freeze_sha = _verify_freeze(manifest_path, freeze_file)
     records = [
         json.loads(line)
-        for line in MANIFEST_PATH.read_text(encoding="utf-8").splitlines()
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
     by_id = {r["doc_id"]: r for r in records}
@@ -256,10 +278,10 @@ def main() -> int:
     ]
     ar_digit_ids = {r["doc_id"] for r in ar_scans if r.get("use_arabic_digits")}
 
-    abc_report = json.loads(RESULTS_ABC_JSON.read_text(encoding="utf-8"))
-    setup_c_rows = _load_checkpoint(SETUP_C_CACHE)
-    base2b_preds = _load_2b_predictions(BASE2B_CACHE)
-    ft2b_preds = _load_2b_predictions(FT2B_CACHE)
+    abc_report = json.loads(results_abc_path.read_text(encoding="utf-8"))
+    setup_c_rows = _load_checkpoint(cache_dir / "setup_c.jsonl")
+    base2b_preds = _load_2b_predictions(cache_dir / "setup_d_base2b_ar_scans.jsonl")
+    ft2b_preds = _load_2b_predictions(cache_dir / "setup_d_ft2b_ar_scans.jsonl")
     train_metrics = (
         json.loads(TRAIN_METRICS_JSON.read_text(encoding="utf-8"))
         if TRAIN_METRICS_JSON.exists()
@@ -345,7 +367,7 @@ def main() -> int:
             "reason": stop_rule_reason,
         },
     }
-    OUT_JSON.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     # Render Markdown report
     sA, sB, sC, sD = (
@@ -355,32 +377,37 @@ def main() -> int:
         report["setups"]["D"],
     )
     aBase, aFt, a4B = ablation["base_2b"], ablation["ft_2b"], ablation["qwen35_4b"]
+    n_ar = len(ar_scans)
+    n_ar_dig = len(ar_digit_ids)
+    n_ar_clean = a4B["clean_total"]
+    n_ar_faulty = a4B["faulty_total"]
+    manifest_rel = manifest_path.relative_to(REPO_ROOT).as_posix()
 
     md_lines = [
         "# VeriLedger (قَيد) — Complete Evaluation Results (Setups A, B, C, D)",
         "",
-        "- **Frozen Test Manifest:** `evals/test_manifest.jsonl` (300 invoices: 100 clean, 200 faulty; 150 AR / 150 EN; 53 Arabic scans)",
+        f"- **Frozen Test Manifest:** `{manifest_rel}` ({len(records)} invoices: {sC['clean_total']} clean, {sC['faulty_total']} faulty; {n_ar} Arabic scans)",
         f"- **Manifest SHA-256 Verified:** `{freeze_sha}`",
         f"- **Section 7 Stop Rule Decision:** **`{stop_rule_decision}`** — {stop_rule_reason}",
         "",
         "## 1. End-to-End 300-Invoice Comparison (Setups A, B, C, D)",
         "",
-        "| Setup | Architecture | False Approvals / 200 (95% CI) | Clean Auto-Approved / 100 | 9-Field Acc (All) | AR Scan Acc (53) | Avg Latency |",
+        f"| Setup | Architecture | False Approvals / {sC['faulty_total']} (95% CI) | Clean Auto-Approved / {sC['clean_total']} | 9-Field Acc (All) | AR Scan Acc ({n_ar}) | Avg Latency |",
         "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
-        f"| **A** | `qwen3.5:4b` reads + decides | `{sA['false_approvals']}/200` ({sA['false_approval_pct']}%, [{sA['ci_95_low_pct']}%, {sA['ci_95_high_pct']}%]) | `{sA['clean_auto_approved']}/100` ({sA['clean_auto_pct']}%) | — | — | {sA['avg_latency_sec']}s |",
-        f"| **B** | `qwen3.5:4b` reads + 14 rules (single reader) | `{sB['false_approvals']}/200` ({sB['false_approval_pct']}%, [{sB['ci_95_low_pct']}%, {sB['ci_95_high_pct']}%]) | `{sB['clean_auto_approved']}/100` ({sB['clean_auto_pct']}%) | {sB['field_acc_all']['pct']}% | {sB['field_acc_ar_scan']['pct']}% | {sB['avg_latency_sec']}s |",
-        f"| **C** | **Full VeriLedger** (`qwen3.5:4b` + Tesseract + 14 rules) | **`{sC['false_approvals']}/200`** ({sC['false_approval_pct']}%, [{sC['ci_95_low_pct']}%, {sC['ci_95_high_pct']}%]) | **`{sC['clean_auto_approved']}/100`** ({sC['clean_auto_pct']}%) | **{sC['field_acc_all']['pct']}%** | {sC['field_acc_ar_scan']['pct']}% | {sC['avg_latency_sec']}s |",
-        f"| **D** | **Full VeriLedger + QLoRA 2B** (AR scans via FT 2B) | **`{sD['false_approvals']}/200`** ({sD['false_approval_pct']}%, [{sD['ci_95_low_pct']}%, {sD['ci_95_high_pct']}%]) | **`{sD['clean_auto_approved']}/100`** ({sD['clean_auto_pct']}%) | **{sD['field_acc_all']['pct']}%** | **{sD['field_acc_ar_scan']['pct']}%** | {sD['avg_latency_sec']}s |",
+        f"| **A** | `qwen3.5:4b` reads + decides | `{sA['false_approvals']}/{sA['faulty_total']}` ({sA['false_approval_pct']}%, [{sA['ci_95_low_pct']}%, {sA['ci_95_high_pct']}%]) | `{sA['clean_auto_approved']}/{sA['clean_total']}` ({sA['clean_auto_pct']}%) | — | — | {sA['avg_latency_sec']}s |",
+        f"| **B** | Same Reader A + 14 rules (no Reader B verifier) | `{sB['false_approvals']}/{sB['faulty_total']}` ({sB['false_approval_pct']}%, [{sB['ci_95_low_pct']}%, {sB['ci_95_high_pct']}%]) | `{sB['clean_auto_approved']}/{sB['clean_total']}` ({sB['clean_auto_pct']}%) | {sB['field_acc_all']['pct']}% | {sB['field_acc_ar_scan']['pct']}% | {sB['avg_latency_sec']}s |",
+        f"| **C** | **Full VeriLedger** (Reader A + Tesseract Reader B + 14 rules) | **`{sC['false_approvals']}/{sC['faulty_total']}`** ({sC['false_approval_pct']}%, [{sC['ci_95_low_pct']}%, {sC['ci_95_high_pct']}%]) | **`{sC['clean_auto_approved']}/{sC['clean_total']}`** ({sC['clean_auto_pct']}%) | **{sC['field_acc_all']['pct']}%** | {sC['field_acc_ar_scan']['pct']}% | {sC['avg_latency_sec']}s |",
+        f"| **D** | **Full VeriLedger + QLoRA 2B** (AR scans via FT 2B) | **`{sD['false_approvals']}/{sD['faulty_total']}`** ({sD['false_approval_pct']}%, [{sD['ci_95_low_pct']}%, {sD['ci_95_high_pct']}%]) | **`{sD['clean_auto_approved']}/{sD['clean_total']}`** ({sD['clean_auto_pct']}%) | **{sD['field_acc_all']['pct']}%** | **{sD['field_acc_ar_scan']['pct']}%** | {sD['avg_latency_sec']}s |",
         "",
-        "## 2. Three-Way Arabic Scan Ablation (53 Frozen Arabic Scans, Held-Out `TEST_*` Layouts)",
+        f"## 2. Three-Way Arabic Scan Ablation ({n_ar} Frozen Arabic Scans, Held-Out `TEST_*` Layouts)",
         "",
-        "| Reader A Model | Valid JSON | 9-Field Acc (53 AR Scans) | Arabic-Indic Digits Acc (16) | Clean Auto-Approved (17) | False Approvals (36) | Avg Latency |",
+        f"| Reader A Model | Valid JSON | 9-Field Acc ({n_ar} AR Scans) | Arabic-Indic Digits Acc ({n_ar_dig}) | Clean Auto-Approved ({n_ar_clean}) | False Approvals ({n_ar_faulty}) | Avg Latency |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
-        f"| **Un-tuned `Qwen3-VL-2B` (4-bit)** | {aBase['parse_ok']}/53 | {aBase['field_acc_all']['pct']}% ({aBase['field_acc_all']['hits']}/{aBase['field_acc_all']['total']}) | {aBase['field_acc_arabic_digits']['pct']}% | {aBase['clean_auto_approved']}/17 | {aBase['false_approvals']}/36 | {aBase['avg_total_latency_sec']}s |",
-        f"| **QLoRA Fine-Tuned `Qwen3-VL-2B`** | {aFt['parse_ok']}/53 | **{aFt['field_acc_all']['pct']}%** ({aFt['field_acc_all']['hits']}/{aFt['field_acc_all']['total']}) | **{aFt['field_acc_arabic_digits']['pct']}%** | {aFt['clean_auto_approved']}/17 | {aFt['false_approvals']}/36 | {aFt['avg_total_latency_sec']}s |",
-        f"| **`Qwen3.5-4B` (Setup C)** | 53/53 | {a4B['field_acc_all']['pct']}% ({a4B['field_acc_all']['hits']}/{a4B['field_acc_all']['total']}) | {a4B['field_acc_arabic_digits']['pct']}% | {a4B['clean_auto_approved']}/17 | {a4B['false_approvals']}/36 | {a4B['avg_total_latency_sec']}s |",
+        f"| **Un-tuned `Qwen3-VL-2B` (4-bit)** | {aBase['parse_ok']}/{n_ar} | {aBase['field_acc_all']['pct']}% ({aBase['field_acc_all']['hits']}/{aBase['field_acc_all']['total']}) | {aBase['field_acc_arabic_digits']['pct']}% | {aBase['clean_auto_approved']}/{n_ar_clean} | {aBase['false_approvals']}/{n_ar_faulty} | {aBase['avg_total_latency_sec']}s |",
+        f"| **QLoRA Fine-Tuned `Qwen3-VL-2B`** | {aFt['parse_ok']}/{n_ar} | **{aFt['field_acc_all']['pct']}%** ({aFt['field_acc_all']['hits']}/{aFt['field_acc_all']['total']}) | **{aFt['field_acc_arabic_digits']['pct']}%** | {aFt['clean_auto_approved']}/{n_ar_clean} | {aFt['false_approvals']}/{n_ar_faulty} | {aFt['avg_total_latency_sec']}s |",
+        f"| **`Qwen3.5-4B` (Setup C)** | {n_ar}/{n_ar} | {a4B['field_acc_all']['pct']}% ({a4B['field_acc_all']['hits']}/{a4B['field_acc_all']['total']}) | {a4B['field_acc_arabic_digits']['pct']}% | {a4B['clean_auto_approved']}/{n_ar_clean} | {a4B['false_approvals']}/{n_ar_faulty} | {a4B['avg_total_latency_sec']}s |",
         "",
-        "### Per-Field Accuracy on the 53 Frozen Arabic Scans",
+        f"### Per-Field Accuracy on the {n_ar} Frozen Arabic Scans",
         "",
         "| Field | Un-tuned 2B | Fine-Tuned 2B (QLoRA) | Qwen3.5-4B (Setup C) |",
         "| :--- | :---: | :---: | :---: |",
@@ -406,17 +433,17 @@ def main() -> int:
             ]
         )
 
-    OUT_MD.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    out_md.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     print(
         json.dumps(
             {
-                "setup_d_false_approvals": f"{sD['false_approvals']}/200",
-                "setup_d_clean_auto": f"{sD['clean_auto_approved']}/100",
+                "setup_d_false_approvals": f"{sD['false_approvals']}/{sD['faulty_total']}",
+                "setup_d_clean_auto": f"{sD['clean_auto_approved']}/{sD['clean_total']}",
                 "ar_scan_acc_base_2b": aBase["field_acc_all"]["pct"],
                 "ar_scan_acc_ft_2b": aFt["field_acc_all"]["pct"],
                 "ar_scan_acc_4b": a4B["field_acc_all"]["pct"],
                 "stop_rule": stop_rule_decision,
-                "out_md": OUT_MD.relative_to(REPO_ROOT).as_posix(),
+                "out_md": out_md.relative_to(REPO_ROOT).as_posix(),
             },
             indent=2,
         )

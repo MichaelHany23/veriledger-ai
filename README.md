@@ -33,32 +33,57 @@ VeriLedger (قَيد) is a local-first, bilingual (**English / Arabic RTL**) Acc
 
 ---
 
-## Evaluation Results (Frozen 300-Invoice Hostile Test Set)
+## Evaluation Results (Frozen 300-Invoice Hostile Test Set v2 — Fair Ablation)
 
-Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_freeze.sha256`](evals/test_set_freeze.sha256): **100 clean, 200 hostile faulty** across 15 attack/error classes, **150 Arabic / 150 English**, **53 Arabic scans**, strictly unseen `TEST_EXECUTIVE_SPLIT` & `TEST_MINIMAL_STRIPE` layouts).
+Evaluated on the newly generated, SHA-256 frozen held-out test set v2 ([`evals/test_v2_freeze.sha256`](evals/test_v2_freeze.sha256), seed `7777`: **100 clean, 200 hostile faulty** across **19** attack/error classes — adding `BLANK_LINE_VALUES`, `REPEATED_PO_LINES`, `TRUNCATED_ID`, and `LEADING_DIGIT_AMOUNT` — **150 Arabic / 150 English**, **53 Arabic scans**, and 3 strictly held-out layouts including new **`TEST_LEDGER_GRID`**). **Setup B and Setup C now use the exact same Reader A on every input type**, isolating Reader B as the sole variable between B and C.
 
-- Full Setups A–D & 3-way Arabic Scan QLoRA ablation: [`evals/results_abcd.md`](evals/results_abcd.md)
-- Per-fault 15-class breakdown (Setups A–C): [`evals/results_abc.md`](evals/results_abc.md)
+- Full v2 Setups A–D & 3-way Arabic Scan QLoRA ablation: [`evals/results_v2_abcd.md`](evals/results_v2_abcd.md)
+- Full v2 19-fault breakdown (Setups A–C): [`evals/results_v2_abc.md`](evals/results_v2_abc.md)
 
 | Setup | Reads | Decides | False Approvals (/200) | 95% CI (Clopper-Pearson) | Clean Auto-Approved (/100) | Field Accuracy (All / AR Scan) | Sec / Invoice |
 |---|---|---|---:|---:|---:|---:|---:|
-| A | `qwen3.5:4b` | `qwen3.5:4b` | **65/200** (32.5%) | [26.06%, 39.47%] | 84/100 (84.0%) | N/A | 4.94 s |
-| B | `qwen3.5:4b` (single reader) | Code | **10/200** (5.0%) | [2.42%, 9.0%] | 53/100 (53.0%) | 89.3% / 84.7% | 7.62 s |
-| **C (Default)** | **Two readers (`qwen3.5:4b` + Tesseract B)** | **Code** | **0/200 (0.0%)** ✅ | **[0.0%, 1.83%]** | **70/100 (70.0%)** ✅ | **96.8%** / 84.7% | **4.55 s** |
-| D (QLoRA 2B) | Two readers (FT `Qwen3-VL-2B` on AR scans + Tesseract B) | Code | **3/200** (1.5%) | [0.31%, 4.32%] | **71/100** (71.0%) | **97.5% / 88.7%** | 5.55 s |
+| A | `qwen3.5:4b` | `qwen3.5:4b` | **65/200** (32.5%) | [26.06%, 39.47%] | 84/100 (84.0%) | N/A | 4.39 s |
+| B | Same Reader A (no Reader B verifier) | Code | **18/200** (9.0%) | [5.42%, 13.85%] | 84/100 (84.0%) | 95.4% / 77.6% | 2.34 s |
+| **C** | **Two readers (Reader A + strict Tesseract B)** | **Code** | **0/200 (0.0%)** ✅ | **[0.0%, 1.83%]** | **0/100 (0.0%)** ⚠️ | 95.4% / 77.6% | 4.02 s |
+| **D (QLoRA 2B)** | **Two readers (FT `Qwen3-VL-2B` on AR scans + strict Tesseract B)** | **Code** | **0/200 (0.0%)** ✅ | **[0.0%, 1.83%]** | **0/100 (0.0%)** ⚠️ | **97.0% / 86.4%** | 5.10 s |
 
-### Three-Way Arabic Scan Ablation (53 Frozen Arabic Scans, Unseen `TEST_*` Layouts)
+### Three-Way Arabic Scan Ablation on Frozen `test_v2` (53 Arabic Scans, Including Unseen `TEST_LEDGER_GRID`)
 
-| Reader A Model | Valid JSON | 9-Field Acc (53 AR Scans) | Arabic-Indic Digits (16) | Peak VRAM |
+| Reader A Model | Valid JSON | 9-Field Acc (53 AR Scans) | Arabic-Indic Digits (22) | Peak VRAM |
 |---|---:|---:|---:|---:|
-| Un-tuned `Qwen3-VL-2B` (4-bit) | 52/53 | 70.4% | 53.5% | 1,744 MiB |
-| **QLoRA Fine-Tuned `Qwen3-VL-2B`** | **53/53** | **88.7% (+18.3 pts)** | **77.1% (+23.6 pts)** | **1,742 MiB** |
-| `Qwen3.5-4B` (Setup C Default) | 53/53 | 84.7% | 68.8% | 6,718 MiB |
+| Un-tuned `Qwen3-VL-2B` (4-bit) | 52/53 | 65.8% | 43.4% | 1,744 MiB |
+| **QLoRA Fine-Tuned `Qwen3-VL-2B`** | **53/53** | **86.4% (+20.6 pts)** | **74.7% (+31.3 pts)** | **1,742 MiB** |
+| `Qwen3.5-4B` (Setup C) | 53/53 | 77.6% | 63.6% | 6,718 MiB |
 
-> **Honest Safety Stop Rule (`KEEP_4B_DEFAULT_REPORT_HONESTLY`):**
-> - **Dual-reader proof (A → B → C):** Deterministic code cut false approvals from `65/200` → `10/200`, and Reader B's rendered-page verification + hidden white-text check eliminated the remaining `5/13 HIDDEN_TEXT` and `5/13 DEGRADED_SCAN` leaks to reach **`0/200` (`0.0%`)** false approvals with **`70%`** zero-touch automation.
-> - **Local QLoRA proof (Setup D):** A 22.1-minute 4-bit NF4 QLoRA run on an 8 GB RTX 5070 Laptop (`5,540 MiB` peak VRAM, `1,900` leak-free `DEV_*` Arabic scans, `val_loss: 0.5547 → 0.0135`) made a **2B model beat a 4B model** by `+4.0 pts` on unseen Arabic scans (`88.7%` vs `84.7%`) at 4× lower inference VRAM.
-> - **Why Setup C stays default:** Despite winning on extraction accuracy, Setup D introduced **`3/200` (`1.5%`)** false approvals (`2/14 QTY_OVER`, `1/13 DEGRADED_SCAN`). Per our pre-committed safety rule, **`Qwen3.5-4B` (Setup C, `0/200` false approvals)** remains the production default and this trade-off is published honestly.
+> **Honest Analysis of v2 Numbers (Zero Tuning Against `test_v2`):**
+> - **Fair B vs C proof:** Using the exact same Reader A, Setup B caught all 4 new rule-based faults (`0/10` on `BLANK_LINE_VALUES`, `REPEATED_PO_LINES`, `TRUNCATED_ID`, `LEADING_DIGIT_AMOUNT`) while still leaking **`18/200` (`9.0%`)** hostile invoices (`10/10 HIDDEN_TEXT`, `6/10 DEGRADED_SCAN`, `2/10 CAP`). Adding Reader B (Setups C & D) eliminated all 18 leaks to **`0/200` (`0.0%`)**.
+> - **Setup D fixed (`3/200` → `0/200`):** Fixing incomplete-line handling and the `qty`/`quantity` mapping in `evals/run_setup_d.py` eliminated all false approvals on Setup D while fine-tuned 2B beat 4B by **`+8.8 pts`** (`86.4%` vs `77.6%`) on the harder 3-layout `test_v2` Arabic scans.
+> - **Why Clean Auto-Approved dropped to `0/100` (reported honestly without tuning against `test_v2`):**
+>   1. **57/100** clean invoices passed every other header and row-level line check and failed *solely* on `invoice_number`: generating `--split test_v2` produced invoice numbers with an underscore (`EG-TEST_V2-0001`), while the new whole-token identifier regex allowed `[\s\-/]*` internal separators and omitted `_`.
+>   2. **17/100** were Arabic-Indic numeral invoices where Tesseract `--psm 3` (`ara+eng`) garbles Arabic-Indic table rows, so strict whole-Decimal + row-level verification fails closed to human review.
+>   3. **24/100** were Western-digit scanned invoices where blurred OCR split or misread a line-item table row under the new same-row line verification rule (Gap 5), plus **2/100** Arabic digital OCR mismatches.
+
+### Safety-Gate Audit & Fixes (`fix/safety-gate`)
+
+An adversarial code review found six fail-open holes in the v1 safety gate. All six were reproduced first via failing regression tests ([`backend/tests/test_safety_gate.py`](backend/tests/test_safety_gate.py)) and fixed strictly fail-closed:
+
+1. **Incomplete or non-positive invoice lines (`rules_engine.py`):** Previously skipped `QTY_OVER`, `PRICE_OVER`, `MATH`, and the header `net` check when line values were `null`. Every line now requires `quantity`, `unit_price`, and `line_total` (`FIELD_MISSING` if absent), `quantity > 0` and `unit_price > 0` (`MATH`), and `net` must be verified against a complete line sum.
+2. **Repeated PO lines & positional fallback (`rules_engine.py`):** Previously checked each invoice line independently against remaining PO quantity, allowing repeated lines to double-bill. Quantities are now summed per matched `po_line.id`, and `_match_invoice_lines_to_po` resolves all explicit `item_code` matches in Pass 1 before allowing positional fallback on unclaimed slots only.
+3. **Substring amount matching (`readers.py`):** Previously accepted `114.00` when the page said `1114.00`. Reader B now parses whole standalone numeric tokens into exact `Decimal` values (preserving Arabic-Indic digits and thousands commas) and requires exact numeric equality.
+4. **Truncated identifiers & dates (`readers.py`):** Previously allowed `INV-1` to match `INV-17` or dates to match inside longer digit runs. Identifiers (`invoice_number`, `po_number`, `supplier_tax_id`, `iban`) and dates now require strict whole-token boundaries (allowing internal spaces/hyphens/slashes inside a single identifier, never partial prefixes/suffixes).
+5. **Line-item Reader B verification (`readers.py`):** Reader B previously checked only the 9 header fields. It now also verifies every line's `quantity`, `unit_price`, and `line_total` as exact `Decimal` tokens on the same OCR row (with Tesseract switched from `--psm 6` to `--psm 3` so bordered tables are read row-by-row).
+6. **Manual-approval posting guard (`posting.py`):** Previously coerced `quantity=None` to `0` when computing GR/IR clearing during manual approval. `post_approved_invoice` now raises `PostingError` on any incomplete or non-positive line.
+
+### Previous Results — v1 (Superseded)
+
+> **Superseded:** Recorded prior to the safety-gate fixes above and prior to making Setup B and Setup C use the same Reader A on digital PDFs (v1 Setup B used Ollama on digital PDFs while Setup C used the digital parser). Frozen v1 files remain untouched in [`evals/test_set_freeze.sha256`](evals/test_set_freeze.sha256), [`evals/results_abc.md`](evals/results_abc.md), and [`evals/results_abcd.md`](evals/results_abcd.md).
+
+| Setup (v1 Superseded) | Reads | Decides | False Approvals (/200) | 95% CI | Clean Auto-Approved (/100) | Field Accuracy (All / AR Scan) | Sec / Invoice |
+|---|---|---|---:|---:|---:|---:|---:|
+| A | `qwen3.5:4b` | `qwen3.5:4b` | 65/200 (32.5%) | [26.06%, 39.47%] | 84/100 (84.0%) | N/A | 4.94 s |
+| B | `qwen3.5:4b` (LLM on digital) | Code | 10/200 (5.0%) | [2.42%, 9.0%] | 53/100 (53.0%) | 89.3% / 84.7% | 7.62 s |
+| C | Two readers (v1 substring/header-only B) | Code | 0/200 (0.0%) | [0.0%, 1.83%] | 70/100 (70.0%) | 96.8% / 84.7% | 4.55 s |
+| D | Two readers (QLoRA 2B on AR scans) | Code | 3/200 (1.5%) | [0.31%, 4.32%] | 71/100 (71.0%) | 97.5% / 88.7% | 5.55 s |
 
 ---
 
@@ -92,7 +117,7 @@ Evaluated on the strictly held-out, SHA-256 frozen test set ([`evals/test_set_fr
 
 ### 5. Automated CI/CD & Production Guardrails ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
 4 GitHub Actions jobs running on every push and pull request:
-- `backend-unit-and-e2e`: **47** unit/E2E FastAPI & OCR tests + `ruff` lint.
+- `backend-unit-and-e2e`: **65** unit/E2E FastAPI, OCR, and fail-closed safety-gate tests + `ruff` lint.
 - `backend-postgres-integration`: **3** live PostgreSQL 16 tests (append-only triggers + concurrent upload & PO-line lock race tests).
 - `frontend`: TypeScript strict typecheck + Vite production build.
 - `security-and-n8n`: Automated n8n JSON schema/secret validation (`n8n/validate_workflows.py`) + repository-wide secret & forbidden-artifact scanner (`scripts/check_repo_secrets.py`).
@@ -119,6 +144,7 @@ docker compose up -d --build
 
 ## Known Limitations
 
+- **Digital parser depends on known field labels:** `extract_reader_a_digital` (`pdfplumber` + regex) matches known English and Arabic field labels (e.g., `Tax ID:`, `رقم الفاتورة:`). Unseen label phrasing from a new supplier template fails closed to `FIELD_MISSING` → human review rather than guessing.
 - Synthetic training and test invoices are cleaner and less varied than real-world multi-page vendor scans.
 - Two independent readers can still make the same mistake on an edge-case character.
 - A forged invoice that matches a real PO, Goods Receipt, vendor tax ID, and IBAN in every detail can still pass automated controls.
