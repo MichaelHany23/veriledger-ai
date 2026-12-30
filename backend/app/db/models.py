@@ -208,6 +208,11 @@ class Document(Base):
     decisions: Mapped[list[Decision]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    corrections: Mapped[list[ExtractionCorrection]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="ExtractionCorrection.id",
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -370,6 +375,28 @@ class JournalLine(Base):
             name="ck_journal_lines_one_sided",
         ),
     )
+
+
+class ExtractionCorrection(Base):
+    """Immutable log of reviewer corrections; original READER_A extractions stay untouched."""
+
+    __tablename__ = "extraction_corrections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    corrected_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    original_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    corrected_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    changes_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    sensitive_fields_changed: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    had_original_bank_mismatch: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    original_bank_mismatch_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    document: Mapped[Document] = relationship(back_populates="corrections")
+    corrected_by_user: Mapped[User] = relationship("User")
 
 
 class AuditEvent(Base):

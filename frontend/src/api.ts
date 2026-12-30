@@ -1,8 +1,10 @@
 import type {
   AuditEvent,
+  CorrectExtractionResponse,
   DecideExceptionResponse,
   DocumentDetail,
   ExceptionSummary,
+  ExtractedInvoiceJson,
   IngestResponse,
   JournalEntry,
   LedgerResponse,
@@ -97,6 +99,30 @@ export const api = {
       { method: "POST", body: JSON.stringify(payload) },
       token
     ),
+
+  correctExtraction: (token: string, docId: number, payload: ExtractedInvoiceJson) =>
+    request<CorrectExtractionResponse>(
+      `/exceptions/${docId}/correct`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  exportCorrections: async (token: string, format: "jsonl" | "json" = "jsonl"): Promise<Blob> => {
+    const resp = await fetch(`${API_BASE}/corrections/export?format=${format}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const data = (await resp.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // fallback
+      }
+      throw new ApiError(resp.status, detail);
+    }
+    return resp.blob();
+  },
 
   releaseInvoiceNumber: (token: string, docId: number, reason: string) =>
     request<{ document_id: number; number_released: boolean }>(

@@ -101,6 +101,46 @@ export interface IngestResponse {
   discrepancies: Discrepancy[];
 }
 
+export interface FieldChange {
+  field: string;
+  old: unknown;
+  new: unknown;
+}
+
+export interface OriginalBankMismatch {
+  field_name: string;
+  expected_value?: string | null;
+  actual_value?: string | null;
+  message: string;
+}
+
+export interface ExtractionCorrection {
+  id: number;
+  document_id: number;
+  corrected_by_user_id: number;
+  corrected_by_email?: string | null;
+  original_json?: ExtractedInvoiceJson | null;
+  corrected_json: ExtractedInvoiceJson;
+  changes: FieldChange[];
+  sensitive_fields_changed: string[];
+  had_original_bank_mismatch: boolean;
+  original_bank_mismatch?: OriginalBankMismatch | null;
+  created_at: string;
+}
+
+export interface CorrectExtractionResponse {
+  document_id: number;
+  correction_id: number;
+  state: string;
+  rerun_verdict: string;
+  changes: FieldChange[];
+  sensitive_fields_changed: string[];
+  had_original_bank_mismatch: boolean;
+  original_bank_mismatch?: OriginalBankMismatch | null;
+  effective_extraction: ExtractedInvoiceJson;
+  discrepancies: Discrepancy[];
+}
+
 export interface DocumentDetail {
   id: number;
   correlation_id: string;
@@ -127,6 +167,10 @@ export interface DocumentDetail {
   discrepancies: Discrepancy[];
   decisions: Decision[];
   journal_entries: JournalEntry[];
+  effective_extraction?: ExtractedInvoiceJson | null;
+  corrections?: ExtractionCorrection[];
+  sensitive_fields_changed?: string[];
+  original_bank_mismatch?: OriginalBankMismatch | null;
 }
 
 export interface ExceptionSummary {

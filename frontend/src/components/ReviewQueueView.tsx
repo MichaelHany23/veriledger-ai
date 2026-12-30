@@ -5,9 +5,13 @@ import {
   CircleNotchIcon,
   DownloadSimpleIcon,
   FilePdfIcon,
+  FloppyDiskIcon,
   KeyReturnIcon,
   LockSimpleIcon,
+  PencilSimpleIcon,
+  PlusIcon,
   ProhibitIcon,
+  TrashIcon,
   WarningCircleIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
@@ -15,7 +19,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { t } from "../i18n";
-import type { DocumentDetail, ExceptionSummary, Lang, User } from "../types";
+import type {
+  DocumentDetail,
+  ExceptionSummary,
+  ExtractedInvoiceJson,
+  ExtractedLine,
+  Lang,
+  User,
+} from "../types";
 import {
   explainDiscrepancyWithAction,
   formatDateShort,
@@ -74,16 +85,22 @@ export function ReviewQueueView({
   const [rejectCode, setRejectCode] = useState("BANK_MISMATCH");
   const [rejectNotes, setRejectNotes] = useState("");
   const [releaseReason, setReleaseReason] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<ExtractedInvoiceJson | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const keyFields: ReadonlyArray<{ key: string; label: string; numeric?: boolean }> = [
     { key: "supplier_name", label: tr.fieldSupplier },
     { key: "supplier_tax_id", label: tr.fieldTaxId, numeric: true },
     { key: "invoice_number", label: tr.fieldInvoiceNo, numeric: true },
     { key: "invoice_date", label: tr.fieldInvoiceDate, numeric: true },
+    { key: "due_date", label: tr.fieldDueDate, numeric: true },
     { key: "po_number", label: tr.fieldPoNo, numeric: true },
     { key: "iban", label: tr.fieldIban, numeric: true },
     { key: "currency", label: tr.fieldCurrency },
     { key: "net", label: tr.fieldNet, numeric: true },
+    { key: "vat_rate", label: tr.fieldVatRate, numeric: true },
     { key: "vat_amount", label: tr.fieldVat, numeric: true },
     { key: "total", label: tr.fieldTotal, numeric: true },
   ];
@@ -136,6 +153,8 @@ export function ReviewQueueView({
       setSelectedFieldKey(null);
       setDetailsOpen(false);
       setShowRawOcr(false);
+      setEditing(false);
+      setDraft(null);
       setDetail(null);
       setPdfUrl(null);
       try {
@@ -250,8 +269,108 @@ export function ReviewQueueView({
     }
   }
 
+  async function handleExportCorrections() {
+    setExporting(true);
+    setActionErr(null);
+    try {
+      const blob = await api.exportCorrections(token, "jsonl");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "veriledger_corrections.jsonl";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionErr(err instanceof ApiError ? err.message : "Could not export corrections.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function startEditing() {
+    const src = (detail?.effective_extraction ?? readerA?.parsed_json ?? {}) as ExtractedInvoiceJson;
+    setDraft({
+      supplier_name: src.supplier_name ?? "",
+      supplier_tax_id: src.supplier_tax_id ?? "",
+      invoice_number: src.invoice_number ?? "",
+      invoice_date: src.invoice_date ?? "",
+      due_date: src.due_date ?? "",
+      currency: src.currency ?? "",
+      po_number: src.po_number ?? "",
+      iban: src.iban ?? "",
+      net: src.net ?? "",
+      vat_rate: src.vat_rate ?? "",
+      vat_amount: src.vat_amount ?? "",
+      total: src.total ?? "",
+      lines: (src.lines ?? []).map((ln) => ({ ...ln })),
+    });
+    setEditing(true);
+    setActionErr(null);
+    setActionMsg(null);
+  }
+
+  function updateDraftField(key: string, val: string) {
+    setDraft((prev) => (prev ? { ...prev, [key]: val === "" ? null : val } : prev));
+  }
+
+  function updateDraftLine(idx: number, key: keyof ExtractedLine, val: string) {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const lines = (prev.lines ?? []).map((ln, i) =>
+        i === idx ? { ...ln, [key]: val === "" ? null : val } : ln
+      );
+      return { ...prev, lines };
+    });
+  }
+
+  function addDraftLine() {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        lines: [
+          ...(prev.lines ?? []),
+          { item_code: "", description: "", quantity: "", unit_price: "", line_total: "" },
+        ],
+      };
+    });
+  }
+
+  function removeDraftLine(idx: number) {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return { ...prev, lines: (prev.lines ?? []).filter((_, i) => i !== idx) };
+    });
+  }
+
+  async function handleSaveCorrection() {
+    if (!detail || !draft) return;
+    setSavingDraft(true);
+    setActionErr(null);
+    setActionMsg(null);
+    try {
+      const res = await api.correctExtraction(token, detail.id, draft);
+      setEditing(false);
+      setDraft(null);
+      setActionMsg(
+        res.state === "REJECTED_DUPLICATE" ? tr.correctionDuplicateMsg : tr.correctionSavedMsg
+      );
+      const refreshed = await api.getDocument(token, detail.id);
+      setDetail(refreshed);
+      await loadList();
+      onQueueChanged();
+    } catch (err) {
+      setActionErr(err instanceof ApiError ? err.message : "Could not save correction.");
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
   const readerA = detail?.extractions.find((e) => e.reader === "READER_A");
   const readerB = detail?.extractions.find((e) => e.reader === "READER_B");
+  const activeExtraction: ExtractedInvoiceJson | null =
+    detail?.effective_extraction ?? readerA?.parsed_json ?? null;
+  const sensitiveSet = new Set(detail?.sensitive_fields_changed ?? []);
   const disagreedMap = new Map(
     (detail?.discrepancies ?? [])
       .filter((d) => d.code === "READER_DISAGREE" && d.field_name)
@@ -310,8 +429,8 @@ export function ReviewQueueView({
 
   // Highlight matching text in OCR snippet if user clicked a field
   const selectedFieldVal =
-    selectedFieldKey && readerA?.parsed_json
-      ? (readerA.parsed_json as Record<string, unknown>)[selectedFieldKey]
+    selectedFieldKey && activeExtraction
+      ? (activeExtraction as Record<string, unknown>)[selectedFieldKey]
       : null;
 
   return (
@@ -329,15 +448,31 @@ export function ReviewQueueView({
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Invoice status filter"
-          className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl border"
-          style={{
-            backgroundColor: "var(--surface)",
-            borderColor: "var(--border)",
-          }}
-        >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExportCorrections()}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[14px] font-semibold cursor-pointer disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border-strong)",
+              color: "var(--ink)",
+            }}
+          >
+            <DownloadSimpleIcon size={16} />
+            <span>{tr.exportCorrectionsBtn}</span>
+          </button>
+
+          <div
+            role="tablist"
+            aria-label="Invoice status filter"
+            className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl border"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border)",
+            }}
+          >
           {(
             [
               ["EXCEPTION_REVIEW", tr.filterPending],
@@ -370,6 +505,7 @@ export function ReviewQueueView({
               </button>
             );
           })}
+        </div>
         </div>
       </div>
 
@@ -598,6 +734,37 @@ export function ReviewQueueView({
                   {renderStateChip(detail.state)}
                 </div>
 
+                {/* 0. PERSISTENT ORIGINAL BANK MISMATCH WARNING (kept visible after IBAN edits) */}
+                {detail.original_bank_mismatch && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border p-4 space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--red-soft)",
+                      borderColor: "var(--red-border)",
+                    }}
+                  >
+                    <div
+                      className="flex items-center gap-2 font-heading font-semibold text-[15px]"
+                      style={{ color: "var(--red)" }}
+                    >
+                      <WarningCircleIcon size={19} weight="fill" className="shrink-0" />
+                      <span>{tr.bankWarningRetainedTitle}</span>
+                    </div>
+                    <p className="text-[14px]" style={{ color: "var(--ink)" }}>
+                      {detail.original_bank_mismatch.message}
+                    </p>
+                    <div className="flex flex-wrap gap-4 text-[13px] tabular-nums" dir="ltr">
+                      <span style={{ color: "var(--green)" }}>
+                        {tr.expected}: <strong>{detail.original_bank_mismatch.expected_value ?? "—"}</strong>
+                      </span>
+                      <span style={{ color: "var(--red)" }}>
+                        {tr.originalValueLabel}: <strong>{detail.original_bank_mismatch.actual_value ?? "—"}</strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* 1. FAILED CHECKS FIRST (what is wrong + what to do) */}
                 <div className="desk-surface rounded-xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -708,10 +875,10 @@ export function ReviewQueueView({
                   )}
                 </div>
 
-                {/* 2. EXTRACTED FIELDS */}
+                {/* 2. EXTRACTED FIELDS (inline editable when EXCEPTION_REVIEW) */}
                 <div className="desk-surface rounded-xl overflow-hidden">
                   <div
-                    className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                    className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2"
                     style={{
                       backgroundColor: "var(--surface-subtle)",
                       borderColor: "var(--border)",
@@ -720,12 +887,59 @@ export function ReviewQueueView({
                     <h2 className="font-heading font-semibold text-[16px]" style={{ color: "var(--ink)" }}>
                       {tr.dualReadersTitle}
                     </h2>
-                    <span className="text-[13px]" style={{ color: "var(--ink-muted)" }}>
-                      {lang === "ar" ? "انقر على أي حقل لتمييزه" : "Click a field to focus"}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {detail.state === "EXCEPTION_REVIEW" && !editing && (
+                        <button
+                          type="button"
+                          onClick={startEditing}
+                          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[13px] font-semibold cursor-pointer"
+                          style={{
+                            backgroundColor: "var(--surface)",
+                            borderColor: "var(--border-strong)",
+                            color: "var(--cobalt)",
+                          }}
+                        >
+                          <PencilSimpleIcon size={15} />
+                          <span>{tr.editFieldsBtn}</span>
+                        </button>
+                      )}
+                      {editing && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditing(false);
+                              setDraft(null);
+                            }}
+                            className="rounded-lg border px-3 py-1 text-[13px] font-semibold cursor-pointer"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              borderColor: "var(--border-strong)",
+                              color: "var(--ink-muted)",
+                            }}
+                          >
+                            {tr.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingDraft}
+                            onClick={() => void handleSaveCorrection()}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[13px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                            style={{ backgroundColor: "var(--cobalt)" }}
+                          >
+                            {savingDraft ? (
+                              <CircleNotchIcon size={14} className="animate-spin" />
+                            ) : (
+                              <FloppyDiskIcon size={15} />
+                            )}
+                            <span>{tr.saveRecheckBtn}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  {!readerA && !readerB ? (
+                  {!readerA && !readerB && !activeExtraction ? (
                     <div className="p-5 text-[15px]" style={{ color: "var(--ink-muted)" }}>
                       {tr.noExtractions}
                     </div>
@@ -747,44 +961,95 @@ export function ReviewQueueView({
                         </thead>
                         <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
                           {keyFields.map(({ key, label, numeric }) => {
-                            const rawVal = readerA?.parsed_json
+                            const rawVal = activeExtraction
+                              ? (activeExtraction as Record<string, unknown>)[key]
+                              : undefined;
+                            const origVal = readerA?.parsed_json
                               ? (readerA.parsed_json as Record<string, unknown>)[key]
                               : undefined;
                             const valStr =
                               rawVal !== undefined && rawVal !== null && rawVal !== ""
                                 ? String(rawVal)
                                 : "—";
+                            const origStr =
+                              origVal !== undefined && origVal !== null && origVal !== ""
+                                ? String(origVal)
+                                : "—";
+                            const wasEdited =
+                              (detail.corrections?.length ?? 0) > 0 && origStr !== valStr;
+                            const isSensitiveEdited = sensitiveSet.has(key);
                             const disag = disagreedMap.get(key);
                             const isMiss = missingSet.has(key);
                             const canCorroborate = Boolean(readerA && readerB && valStr !== "—");
                             const isFocused = selectedFieldKey === key;
+                            const draftVal = draft
+                              ? String((draft as Record<string, unknown>)[key] ?? "")
+                              : "";
 
                             return (
                               <tr
                                 key={key}
-                                onClick={() =>
-                                  setSelectedFieldKey((cur) => (cur === key ? null : key))
-                                }
-                                className="cursor-pointer transition-colors"
+                                onClick={() => {
+                                  if (!editing) {
+                                    setSelectedFieldKey((cur) => (cur === key ? null : key));
+                                  }
+                                }}
+                                className={`${editing ? "" : "cursor-pointer"} transition-colors`}
                                 style={{
-                                  backgroundColor: isFocused
+                                  backgroundColor: isSensitiveEdited
                                     ? "var(--yellow)"
-                                    : disag || isMiss
-                                      ? "var(--yellow-soft)"
-                                      : "var(--surface)",
+                                    : isFocused
+                                      ? "var(--yellow)"
+                                      : disag || isMiss
+                                        ? "var(--yellow-soft)"
+                                        : "var(--surface)",
                                   borderColor: "var(--border)",
                                 }}
                               >
                                 <td className="py-2.5 px-4 font-medium whitespace-nowrap" style={{ color: "var(--ink-muted)" }}>
-                                  {label}
+                                  <div>{label}</div>
+                                  {isSensitiveEdited && (
+                                    <span
+                                      className="mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                                      style={{ backgroundColor: "var(--ink)", color: "var(--yellow)" }}
+                                    >
+                                      <WarningCircleIcon size={12} weight="fill" />
+                                      <span>{tr.sensitiveEditBadge}</span>
+                                    </span>
+                                  )}
                                 </td>
                                 <td className={`py-2.5 px-4 ${numeric ? "tabular-nums" : ""}`} style={{ color: "var(--ink)" }}>
-                                  <span
-                                    dir={key === "supplier_name" ? "auto" : "ltr"}
-                                    className="inline-block font-medium break-all"
-                                  >
-                                    {valStr}
-                                  </span>
+                                  {editing && draft ? (
+                                    <input
+                                      type="text"
+                                      dir={key === "supplier_name" ? "auto" : "ltr"}
+                                      value={draftVal}
+                                      onChange={(e) => updateDraftField(key, e.target.value)}
+                                      className="w-full rounded-md border px-2.5 py-1 text-[14px]"
+                                      style={{
+                                        backgroundColor: "var(--surface)",
+                                        borderColor: "var(--border-strong)",
+                                        color: "var(--ink)",
+                                      }}
+                                    />
+                                  ) : (
+                                    <div>
+                                      <span
+                                        dir={key === "supplier_name" ? "auto" : "ltr"}
+                                        className="inline-block font-medium break-all"
+                                      >
+                                        {valStr}
+                                      </span>
+                                      {wasEdited && (
+                                        <div className="text-[12px]" style={{ color: "var(--ink-muted)" }}>
+                                          {tr.originalValueLabel}:{" "}
+                                          <span dir="ltr" className="line-through">
+                                            {origStr}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-2.5 px-4 text-end whitespace-nowrap">
                                   {isMiss ? (
@@ -825,7 +1090,7 @@ export function ReviewQueueView({
                     </div>
                   )}
 
-                  {selectedFieldKey && (
+                  {selectedFieldKey && !editing && (
                     <div
                       className="px-4 py-2.5 border-t text-[14px] flex items-center justify-between gap-2"
                       style={{
@@ -842,32 +1107,152 @@ export function ReviewQueueView({
                     </div>
                   )}
 
-                  {/* Line Items */}
-                  {readerA?.parsed_json?.lines && readerA.parsed_json.lines.length > 0 && (
-                    <div className="p-4 border-t space-y-2" style={{ borderColor: "var(--border)" }}>
-                      <h3 className="font-heading font-semibold text-[14px]" style={{ color: "var(--ink)" }}>
-                        {tr.lineItems}
-                      </h3>
-                      <div className="divide-y rounded-lg border" style={{ borderColor: "var(--border)" }}>
-                        {readerA.parsed_json.lines.map((ln, idx) => (
-                          <div
-                            key={idx}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[14px]"
-                            style={{ borderColor: "var(--border)" }}
+                  {/* Line Items (inline editable when editing === true) */}
+                  {(editing || (activeExtraction?.lines && activeExtraction.lines.length > 0)) && (
+                    <div className="p-4 border-t space-y-2.5" style={{ borderColor: "var(--border)" }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-heading font-semibold text-[14px]" style={{ color: "var(--ink)" }}>
+                          {tr.lineItems}
+                        </h3>
+                        {editing && (
+                          <button
+                            type="button"
+                            onClick={addDraftLine}
+                            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[13px] font-semibold cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-strong)",
+                              color: "var(--cobalt)",
+                              backgroundColor: "var(--surface)",
+                            }}
                           >
-                            <span style={{ color: "var(--ink)" }}>
-                              {ln.item_code ? `${ln.item_code} · ` : ""}
-                              {ln.description ?? "—"}
-                            </span>
-                            <span className="tabular-nums font-semibold" style={{ color: "var(--ink-muted)" }} dir="ltr">
-                              {ln.quantity ?? "?"} × {ln.unit_price ?? "?"} = {ln.line_total ?? "?"}
-                            </span>
-                          </div>
-                        ))}
+                            <PlusIcon size={14} />
+                            <span>{tr.addLineBtn}</span>
+                          </button>
+                        )}
                       </div>
+                      {editing && draft ? (
+                        <div className="space-y-2">
+                          {(draft.lines ?? []).map((ln, idx) => (
+                            <div
+                              key={idx}
+                              className="rounded-lg border p-2.5 grid grid-cols-2 sm:grid-cols-6 gap-2 items-center"
+                              style={{ borderColor: "var(--border)" }}
+                            >
+                              <input
+                                type="text"
+                                dir="ltr"
+                                placeholder="Code"
+                                value={String(ln.item_code ?? "")}
+                                onChange={(e) => updateDraftLine(idx, "item_code", e.target.value)}
+                                className="rounded border px-2 py-1 text-[13px]"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              />
+                              <input
+                                type="text"
+                                placeholder="Description"
+                                value={String(ln.description ?? "")}
+                                onChange={(e) => updateDraftLine(idx, "description", e.target.value)}
+                                className="col-span-2 sm:col-span-1 rounded border px-2 py-1 text-[13px]"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              />
+                              <input
+                                type="text"
+                                dir="ltr"
+                                placeholder="Qty"
+                                value={String(ln.quantity ?? "")}
+                                onChange={(e) => updateDraftLine(idx, "quantity", e.target.value)}
+                                className="rounded border px-2 py-1 text-[13px] tabular-nums"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              />
+                              <input
+                                type="text"
+                                dir="ltr"
+                                placeholder="Price"
+                                value={String(ln.unit_price ?? "")}
+                                onChange={(e) => updateDraftLine(idx, "unit_price", e.target.value)}
+                                className="rounded border px-2 py-1 text-[13px] tabular-nums"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              />
+                              <input
+                                type="text"
+                                dir="ltr"
+                                placeholder="Total"
+                                value={String(ln.line_total ?? "")}
+                                onChange={(e) => updateDraftLine(idx, "line_total", e.target.value)}
+                                className="rounded border px-2 py-1 text-[13px] tabular-nums"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              />
+                              <button
+                                type="button"
+                                aria-label={tr.removeLineBtn}
+                                onClick={() => removeDraftLine(idx)}
+                                className="inline-flex items-center justify-center rounded border p-1.5 cursor-pointer"
+                                style={{ borderColor: "var(--red-border)", color: "var(--red)" }}
+                              >
+                                <TrashIcon size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="divide-y rounded-lg border" style={{ borderColor: "var(--border)" }}>
+                          {(activeExtraction?.lines ?? []).map((ln, idx) => (
+                            <div
+                              key={idx}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[14px]"
+                              style={{ borderColor: "var(--border)" }}
+                            >
+                              <span style={{ color: "var(--ink)" }}>
+                                {ln.item_code ? `${ln.item_code} · ` : ""}
+                                {ln.description ?? "—"}
+                              </span>
+                              <span className="tabular-nums font-semibold" style={{ color: "var(--ink-muted)" }} dir="ltr">
+                                {ln.quantity ?? "?"} × {ln.unit_price ?? "?"} = {ln.line_total ?? "?"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
+
+                {/* 2b. CORRECTION HISTORY */}
+                {detail.corrections && detail.corrections.length > 0 && (
+                  <div className="desk-surface rounded-xl p-4 space-y-2.5">
+                    <h3 className="font-heading font-semibold text-[15px]" style={{ color: "var(--ink)" }}>
+                      {tr.correctionHistoryTitle}
+                    </h3>
+                    <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
+                      {detail.corrections.map((corr) => (
+                        <li key={corr.id} className="py-2.5 space-y-1 text-[13px]" style={{ borderColor: "var(--border)" }}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold" style={{ color: "var(--ink)" }}>
+                              {corr.corrected_by_email ?? `User #${corr.corrected_by_user_id}`}
+                            </span>
+                            <span style={{ color: "var(--ink-subtle)" }}>
+                              {formatDateShort(corr.created_at, lang)}
+                            </span>
+                          </div>
+                          <ul className="space-y-0.5 tabular-nums">
+                            {corr.changes.map((ch, idx) => (
+                              <li key={idx} style={{ color: "var(--ink-muted)" }}>
+                                <strong style={{ color: "var(--ink)" }}>{ch.field}</strong>:{" "}
+                                <span dir="ltr" className="line-through">
+                                  {ch.old === null || ch.old === undefined ? "—" : String(ch.old)}
+                                </span>{" "}
+                                →{" "}
+                                <span dir="ltr" style={{ color: "var(--cobalt)" }}>
+                                  {ch.new === null || ch.new === undefined ? "—" : String(ch.new)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {/* 3. ADMIN-ONLY RELEASE NUMBER (when REJECTED) */}
                 {detail.state === "REJECTED" && (

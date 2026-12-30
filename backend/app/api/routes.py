@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
@@ -25,6 +37,7 @@ from app.db.models import (
     AuditEvent,
     Decision,
     Document,
+    ExtractionCorrection,
     JournalEntry,
     POLine,
     PurchaseOrder,
@@ -34,11 +47,15 @@ from app.db.models import (
 from app.db.session import get_db
 from app.schemas.api import (
     AuditEventOut,
+    CorrectExtractionRequest,
+    CorrectExtractionResponse,
     DecideExceptionRequest,
     DecideExceptionResponse,
     DiscrepancyOut,
     DocumentDetailOut,
     ExceptionSummaryOut,
+    ExtractionCorrectionOut,
+    FieldChangeOut,
     GRNSummaryOut,
     IngestResponse,
     JournalEntryOut,
@@ -46,6 +63,7 @@ from app.schemas.api import (
     LoginRequest,
     LoginResponse,
     MarkFailedRequest,
+    OriginalBankMismatchOut,
     POLineOut,
     PurchaseOrderOut,
     RegisterResumeUrlRequest,
@@ -56,6 +74,12 @@ from app.schemas.api import (
     VendorUpdateRequest,
 )
 from app.schemas.invoice import ExtractedInvoice
+from app.services.corrections import (
+    CorrectionConflictError,
+    CorrectionValidationError,
+    apply_reviewer_correction,
+    get_effective_extracted_invoice,
+)
 from app.services.ingest import ingest_pdf_document
 from app.services.n8n_callback import (
     ResumeURLError,
@@ -147,6 +171,40 @@ async def ingest_document(
     )
 
 
+def _require_human_user(
+    x_service_key: str | None = Header(default=None, alias="X-Service-Key"),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Strictly block X-Service-Key (even alongside a JWT) from human correction endpoints."""
+    if x_service_key is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Service key is not permitted on reviewer correction endpoints.",
+        )
+    return current_user
+
+
+def _serialize_correction(corr: ExtractionCorrection) -> ExtractionCorrectionOut:
+    orig_bm = (
+        OriginalBankMismatchOut(**corr.original_bank_mismatch_json)
+        if corr.original_bank_mismatch_json
+        else None
+    )
+    return ExtractionCorrectionOut(
+        id=corr.id,
+        document_id=corr.document_id,
+        corrected_by_user_id=corr.corrected_by_user_id,
+        corrected_by_email=corr.corrected_by_user.email if corr.corrected_by_user else None,
+        original_json=corr.original_json,
+        corrected_json=corr.corrected_json,
+        changes=[FieldChangeOut(**c) for c in (corr.changes_json or [])],
+        sensitive_fields_changed=list(corr.sensitive_fields_changed or []),
+        had_original_bank_mismatch=corr.had_original_bank_mismatch,
+        original_bank_mismatch=orig_bm,
+        created_at=corr.created_at,
+    )
+
+
 @router.get("/documents/{doc_id}", response_model=DocumentDetailOut, tags=["documents"])
 def get_document(
     doc_id: int,
@@ -160,6 +218,9 @@ def get_document(
             selectinload(Document.extractions),
             selectinload(Document.discrepancies),
             selectinload(Document.decisions),
+            selectinload(Document.corrections).selectinload(
+                ExtractionCorrection.corrected_by_user
+            ),
         )
     )
     if doc is None:
@@ -172,9 +233,58 @@ def get_document(
         .order_by(JournalEntry.id)
     ).all()
 
-    out = DocumentDetailOut.model_validate(doc)
-    out.journal_entries = [JournalEntryOut.model_validate(e) for e in entries]
-    return out
+    effective, orig_json, has_corr = get_effective_extracted_invoice(doc)
+    serialized_corrections = [_serialize_correction(c) for c in doc.corrections]
+    sensitive_fields: list[str] = []
+    orig_bm: OriginalBankMismatchOut | None = None
+    if has_corr:
+        latest = doc.corrections[-1]
+        sensitive_fields = list(latest.sensitive_fields_changed or [])
+        if latest.original_bank_mismatch_json:
+            orig_bm = OriginalBankMismatchOut(**latest.original_bank_mismatch_json)
+    else:
+        bank_disc = next((d for d in doc.discrepancies if d.code == "BANK_CHANGED"), None)
+        if bank_disc is not None:
+            orig_bm = OriginalBankMismatchOut(
+                field_name=bank_disc.field_name or "iban",
+                expected_value=bank_disc.expected_value,
+                actual_value=bank_disc.actual_value,
+                message=bank_disc.message,
+            )
+
+    return DocumentDetailOut(
+        id=doc.id,
+        correlation_id=doc.correlation_id,
+        filename=doc.filename,
+        sha256=doc.sha256,
+        file_size_bytes=doc.file_size_bytes,
+        page_count=doc.page_count,
+        input_type=doc.input_type,
+        language=doc.language,
+        state=doc.state,
+        vendor_id=doc.vendor_id,
+        po_id=doc.po_id,
+        normalized_invoice_number=doc.normalized_invoice_number,
+        invoice_date=doc.invoice_date,
+        currency=doc.currency,
+        net_amount=doc.net_amount,
+        vat_amount=doc.vat_amount,
+        total_amount=doc.total_amount,
+        number_released=doc.number_released,
+        n8n_resume_url=doc.n8n_resume_url,
+        created_at=doc.created_at,
+        updated_at=doc.updated_at,
+        extractions=list(doc.extractions),
+        discrepancies=list(doc.discrepancies),
+        decisions=list(doc.decisions),
+        journal_entries=[JournalEntryOut.model_validate(e) for e in entries],
+        effective_extraction=(
+            effective.model_dump(mode="json") if effective is not None else orig_json
+        ),
+        corrections=serialized_corrections,
+        sensitive_fields_changed=sensitive_fields,
+        original_bank_mismatch=orig_bm,
+    )
 
 
 @router.get("/documents/{doc_id}/file", tags=["documents"])
@@ -355,6 +465,144 @@ def list_exceptions(
 
 
 @router.post(
+    "/exceptions/{doc_id}/correct",
+    response_model=CorrectExtractionResponse,
+    tags=["exceptions"],
+)
+def correct_exception_extraction(
+    doc_id: int,
+    body: CorrectExtractionRequest,
+    current_user: User = Depends(_require_human_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> CorrectExtractionResponse:
+    """Human reviewer/admin correction: saves edit, reruns all rules, never auto-approves."""
+    doc = db.scalar(
+        select(Document)
+        .where(Document.id == doc_id)
+        .options(
+            selectinload(Document.extractions),
+            selectinload(Document.discrepancies),
+            selectinload(Document.corrections),
+        )
+    )
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    corrected = ExtractedInvoice.model_validate(body.model_dump())
+    try:
+        correction, rerun_verdict, discrepancies = apply_reviewer_correction(
+            db,
+            doc=doc,
+            corrected=corrected,
+            user=current_user,
+            settings=settings,
+        )
+    except CorrectionConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except CorrectionValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    db.commit()
+    orig_bm = (
+        OriginalBankMismatchOut(**correction.original_bank_mismatch_json)
+        if correction.original_bank_mismatch_json
+        else None
+    )
+    return CorrectExtractionResponse(
+        document_id=doc.id,
+        correction_id=correction.id,
+        state=doc.state,
+        rerun_verdict=rerun_verdict,
+        changes=[FieldChangeOut(**c) for c in correction.changes_json],
+        sensitive_fields_changed=list(correction.sensitive_fields_changed),
+        had_original_bank_mismatch=correction.had_original_bank_mismatch,
+        original_bank_mismatch=orig_bm,
+        effective_extraction=correction.corrected_json,
+        discrepancies=[
+            DiscrepancyOut(
+                code=d.code,
+                severity=d.severity,
+                field_name=d.field_name,
+                expected_value=d.expected_value,
+                actual_value=d.actual_value,
+                message=d.message,
+            )
+            for d in discrepancies
+        ],
+    )
+
+
+@router.get("/corrections/export", tags=["exceptions"])
+def export_corrections(
+    export_format: Literal["jsonl", "json"] = Query(default="jsonl", alias="format"),
+    all_versions: bool = Query(default=False),
+    _: User = Depends(_require_human_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Export reviewer corrections as labelled data (JSONL or JSON) for later evaluation."""
+    rows = db.scalars(
+        select(ExtractionCorrection)
+        .options(
+            selectinload(ExtractionCorrection.document).selectinload(Document.extractions),
+            selectinload(ExtractionCorrection.corrected_by_user),
+        )
+        .order_by(ExtractionCorrection.document_id, ExtractionCorrection.id)
+    ).all()
+
+    if not all_versions:
+        latest_by_doc: dict[int, ExtractionCorrection] = {}
+        for corr in rows:
+            latest_by_doc[corr.document_id] = corr
+        selected = list(latest_by_doc.values())
+    else:
+        selected = list(rows)
+
+    records: list[dict[str, object]] = []
+    for corr in selected:
+        doc = corr.document
+        ra = next((e for e in doc.extractions if e.reader == "READER_A"), None) if doc else None
+        records.append(
+            {
+                "document_id": corr.document_id,
+                "correction_id": corr.id,
+                "filename": doc.filename if doc else None,
+                "sha256": doc.sha256 if doc else None,
+                "input_type": doc.input_type if doc else None,
+                "language": doc.language if doc else None,
+                "document_state": doc.state if doc else None,
+                "reader_a_engine": ra.engine_name if ra else None,
+                "original_extraction": corr.original_json,
+                "corrected_extraction": corr.corrected_json,
+                "field_changes": corr.changes_json,
+                "sensitive_fields_changed": corr.sensitive_fields_changed,
+                "had_original_bank_mismatch": corr.had_original_bank_mismatch,
+                "original_bank_mismatch": corr.original_bank_mismatch_json,
+                "corrected_by_user_id": corr.corrected_by_user_id,
+                "corrected_by_email": (
+                    corr.corrected_by_user.email if corr.corrected_by_user else None
+                ),
+                "corrected_at": corr.created_at.isoformat(),
+            }
+        )
+
+    if export_format == "json":
+        return Response(
+            content=json.dumps(records, ensure_ascii=False, indent=2),
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="veriledger_corrections.json"'},
+        )
+    ndjson = "\n".join(json.dumps(r, ensure_ascii=False) for r in records)
+    if ndjson:
+        ndjson += "\n"
+    return Response(
+        content=ndjson,
+        media_type="application/x-ndjson",
+        headers={"Content-Disposition": 'attachment; filename="veriledger_corrections.jsonl"'},
+    )
+
+
+@router.post(
     "/exceptions/{doc_id}/decide",
     response_model=DecideExceptionResponse,
     tags=["exceptions"],
@@ -368,7 +616,12 @@ def decide_exception(
 ) -> DecideExceptionResponse:
     """Human reviewer/admin approval or rejection of an EXCEPTION_REVIEW document."""
     doc = db.scalar(
-        select(Document).where(Document.id == doc_id).options(selectinload(Document.extractions))
+        select(Document)
+        .where(Document.id == doc_id)
+        .options(
+            selectinload(Document.extractions),
+            selectinload(Document.corrections),
+        )
     )
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
@@ -385,13 +638,12 @@ def decide_exception(
                 detail="Approving an exception requires a written reason.",
             )
 
-        reader_a_ext = next((e for e in doc.extractions if e.reader == "READER_A"), None)
-        if reader_a_ext is None or not reader_a_ext.parsed_json:
+        extracted, _, _ = get_effective_extracted_invoice(doc)
+        if extracted is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot approve & post document with no structured extraction data.",
             )
-        extracted = ExtractedInvoice.model_validate(reader_a_ext.parsed_json)
 
         matched_lines = []
         if doc.po_id is not None and extracted.lines:
