@@ -101,6 +101,72 @@ class IngestResponse(BaseModel):
     discrepancies: list[DiscrepancyOut] = Field(default_factory=list)
 
 
+class FieldChangeOut(BaseModel):
+    field: str
+    old: Any = None
+    new: Any = None
+
+
+class OriginalBankMismatchOut(BaseModel):
+    field_name: str = "iban"
+    expected_value: str | None = None
+    actual_value: str | None = None
+    message: str
+
+
+class ExtractionCorrectionOut(BaseModel):
+    id: int
+    document_id: int
+    corrected_by_user_id: int
+    corrected_by_email: str | None = None
+    original_json: dict[str, Any] | None = None
+    corrected_json: dict[str, Any]
+    changes: list[FieldChangeOut] = Field(default_factory=list)
+    sensitive_fields_changed: list[str] = Field(default_factory=list)
+    had_original_bank_mismatch: bool = False
+    original_bank_mismatch: OriginalBankMismatchOut | None = None
+    created_at: datetime
+
+
+class CorrectedLineIn(BaseModel):
+    item_code: str | None = None
+    description: str | None = None
+    quantity: Decimal | str | float | None = None
+    unit: str | None = None
+    unit_price: Decimal | str | float | None = None
+    line_total: Decimal | str | float | None = None
+    vat_category: str | None = None
+
+
+class CorrectExtractionRequest(BaseModel):
+    supplier_name: str | None = None
+    supplier_tax_id: str | None = None
+    invoice_number: str | None = None
+    invoice_date: str | None = None
+    due_date: str | None = None
+    currency: str | None = None
+    po_number: str | None = None
+    iban: str | None = None
+    net: Decimal | str | float | None = None
+    vat_rate: Decimal | str | float | None = None
+    vat_amount: Decimal | str | float | None = None
+    total: Decimal | str | float | None = None
+    lines: list[CorrectedLineIn] = Field(default_factory=list)
+
+
+class CorrectExtractionResponse(BaseModel):
+    document_id: int
+    correction_id: int
+    state: str
+    rerun_verdict: str
+    changes: list[FieldChangeOut] = Field(default_factory=list)
+    sensitive_fields_changed: list[str] = Field(default_factory=list)
+    had_original_bank_mismatch: bool = False
+    original_bank_mismatch: OriginalBankMismatchOut | None = None
+    effective_extraction: dict[str, Any]
+    discrepancies: list[DiscrepancyOut] = Field(default_factory=list)
+
+
 class DocumentDetailOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -129,6 +195,10 @@ class DocumentDetailOut(BaseModel):
     discrepancies: list[DiscrepancyOut] = Field(default_factory=list)
     decisions: list[DecisionOut] = Field(default_factory=list)
     journal_entries: list[JournalEntryOut] = Field(default_factory=list)
+    effective_extraction: dict[str, Any] | None = None
+    corrections: list[ExtractionCorrectionOut] = Field(default_factory=list)
+    sensitive_fields_changed: list[str] = Field(default_factory=list)
+    original_bank_mismatch: OriginalBankMismatchOut | None = None
 
 
 class ExceptionSummaryOut(BaseModel):
