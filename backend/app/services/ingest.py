@@ -239,6 +239,8 @@ def ingest_pdf_document(
                 "filename": doc.filename,
                 "input_type": doc.input_type,
                 "language": doc.language,
+                "reader_a_engine": reader_a.engine_name,
+                "reader_b_engine": reader_b.engine_name,
                 "verdict": eval_res.verdict,
                 "discrepancy_codes": [d.code for d in eval_res.discrepancies],
             },

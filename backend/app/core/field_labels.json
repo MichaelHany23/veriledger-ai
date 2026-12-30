@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "header_labels": {
+    "supplier_name": {
+      "en": ["Supplier", "Vendor", "Seller", "Issued By", "From", "Merchant"],
+      "ar": ["اسم المورد", "المورد", "البائع", "الجهة المصدرة", "المرسل"]
+    },
+    "supplier_tax_id": {
+      "en": [
+        "Tax Registration Number",
+        "Tax Registration",
+        "VAT Registration",
+        "Tax ID",
+        "VAT Number",
+        "VAT No.",
+        "VAT No",
+        "VAT Reg",
+        "TRN"
+      ],
+      "ar": ["رقم التسجيل الضريبي", "الرقم الضريبي", "معرف الضريبة"]
+    },
+    "invoice_number": {
+      "en": [
+        "Invoice Number",
+        "Invoice No.",
+        "Invoice No",
+        "Invoice Ref",
+        "Invoice #",
+        "Document No",
+        "Bill No",
+        "Inv No"
+      ],
+      "ar": ["رقم الفاتورة", "مرجع الفاتورة", "رقم المستند"]
+    },
+    "invoice_date": {
+      "en": ["Invoice Date", "Issue Date", "Bill Date", "Date of Issue"],
+      "ar": ["تاريخ الفاتورة", "تاريخ الإصدار"]
+    },
+    "due_date": {
+      "en": ["Due Date", "Payment Due", "Pay By", "Due By"],
+      "ar": ["تاريخ الاستحقاق", "آخر موعد للسداد", "تاريخ السداد"]
+    },
+    "po_number": {
+      "en": [
+        "PO Number",
+        "PO No.",
+        "PO No",
+        "PO #",
+        "PO Ref",
+        "Purchase Order",
+        "Purchase Ref",
+        "Order Ref"
+      ],
+      "ar": ["رقم أمر الشراء", "مرجع أمر الشراء", "أمر الشراء", "مرجع الطلب", "رقم الطلب"]
+    },
+    "iban": {
+      "en": ["Beneficiary IBAN", "Account IBAN", "Bank IBAN", "IBAN"],
+      "ar": ["رقم الحساب البنكي", "رقم الآيبان", "الآيبان"]
+    },
+    "currency": {
+      "en": ["Billing Currency", "Invoice Currency", "Currency"],
+      "ar": ["عملة الفاتورة", "العملة"]
+    },
+    "net": {
+      "en": [
+        "Taxable Amount",
+        "Pre-Tax Total",
+        "Net Amount",
+        "Sub-Total",
+        "Subtotal",
+        "Net Total"
+      ],
+      "ar": [
+        "الإجمالي قبل الضريبة",
+        "المبلغ قبل الضريبة",
+        "المبلغ الصافي",
+        "المجموع الفرعي",
+        "صافي المبلغ",
+        "الصافي"
+      ]
+    },
+    "vat_rate": {
+      "en": ["VAT Rate", "Tax Rate", "VAT %"],
+      "ar": ["نسبة الضريبة", "معدل الضريبة"]
+    },
+    "vat_amount": {
+      "en": ["Value Added Tax", "VAT Amount", "Tax Amount", "Sales Tax", "Total Tax"],
+      "ar": ["ضريبة القيمة المضافة", "قيمة الضريبة", "مبلغ الضريبة", "إجمالي الضريبة"]
+    },
+    "total": {
+      "en": [
+        "Total Payable",
+        "Invoice Total",
+        "Grand Total",
+        "Balance Due",
+        "Amount Due",
+        "Total Due"
+      ],
+      "ar": [
+        "المبلغ المطلوب سداده",
+        "الإجمالي النهائي",
+        "إجمالي الفاتورة",
+        "المجموع الكلي",
+        "المبلغ المستحق",
+        "صافي المستحق",
+        "الإجمالي"
+      ]
+    }
+  },
+  "amount_labels": {
+    "net": {
+      "en": [
+        "Taxable Amount",
+        "Pre-Tax Total",
+        "Before Tax",
+        "Net Amount",
+        "Sub-Total",
+        "Subtotal",
+        "Net Total",
+        "NET"
+      ],
+      "ar": [
+        "الإجمالي قبل الضريبة",
+        "المبلغ قبل الضريبة",
+        "المبلغ الصافي",
+        "المجموع الفرعي",
+        "صافي المبلغ",
+        "الصافي"
+      ]
+    },
+    "vat_amount": {
+      "en": [
+        "Value Added Tax",
+        "VAT Amount",
+        "Tax Amount",
+        "Sales Tax",
+        "Total Tax",
+        "VAT"
+      ],
+      "ar": [
+        "ضريبة القيمة المضافة",
+        "قيمة الضريبة",
+        "مبلغ الضريبة",
+        "إجمالي الضريبة",
+        "الضريبة"
+      ]
+    },
+    "total": {
+      "en": [
+        "Total Payable",
+        "Invoice Total",
+        "Grand Total",
+        "Balance Due",
+        "Amount Due",
+        "Total Due",
+        "Total"
+      ],
+      "ar": [
+        "المبلغ المطلوب سداده",
+        "الإجمالي النهائي",
+        "إجمالي الفاتورة",
+        "المجموع الكلي",
+        "المبلغ المستحق",
+        "صافي المستحق",
+        "الإجمالي"
+      ]
+    }
+  },
+  "vat_rate_labels": {
+    "en": ["VAT Rate", "Tax Rate", "VAT %"],
+    "ar": ["نسبة الضريبة", "معدل الضريبة"]
+  },
+  "vat_amount_explicit_labels": {
+    "en": ["Value Added Tax", "VAT Amount", "Tax Amount", "Sales Tax", "Total Tax"],
+    "ar": ["ضريبة القيمة المضافة", "قيمة الضريبة", "مبلغ الضريبة", "إجمالي الضريبة"]
+  },
+  "total_line_exclusions": {
+    "en": ["SUBTOTAL", "SUB-TOTAL", "SUB TOTAL", "PRE-TAX", "LINE TOTAL", "UNIT PRICE", "DESCRIPTION", "RATE", "EXTENDED"],
+    "ar": ["سعر الوحدة", "الكمية", "الوصف", "الصنف", "السعر", "القيمة"]
+  },
+  "rtl_table_header_tokens": ["الوصف", "الإجمالي", "الكمية", "الصنف", "السعر", "القيمة"]
+}
