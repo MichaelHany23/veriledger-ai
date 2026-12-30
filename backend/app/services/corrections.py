@@ -167,10 +167,12 @@ def get_effective_extracted_invoice(
 
 
 def _extract_original_bank_mismatch(doc: Document) -> tuple[bool, dict[str, Any] | None]:
-    """Locate original BANK_CHANGED warning from prior corrections or current discrepancies."""
-    for corr in doc.corrections:
-        if corr.had_original_bank_mismatch and corr.original_bank_mismatch_json:
-            return True, dict(corr.original_bank_mismatch_json)
+    """Capture original BANK_CHANGED once (before any edit) and never overwrite it."""
+    if doc.corrections:
+        first = doc.corrections[0]
+        if first.had_original_bank_mismatch and first.original_bank_mismatch_json:
+            return True, dict(first.original_bank_mismatch_json)
+        return False, None
     for d in doc.discrepancies:
         if d.code == "BANK_CHANGED":
             return True, {
@@ -195,6 +197,8 @@ def apply_reviewer_correction(
         raise CorrectionConflictError(
             f"Document #{doc.id} is in state '{doc.state}' and cannot be corrected."
         )
+    if not corrected.lines:
+        raise CorrectionValidationError("At least one line item is required.")
 
     reader_a = next((e for e in doc.extractions if e.reader == "READER_A"), None)
     reader_b = next((e for e in doc.extractions if e.reader == "READER_B"), None)

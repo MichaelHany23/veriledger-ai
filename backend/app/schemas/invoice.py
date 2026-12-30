@@ -21,7 +21,7 @@ def _parse_decimal(value: Any) -> Decimal | None:
     if value is None or value == "":
         return None
     if isinstance(value, Decimal):
-        return value
+        return value if value.is_finite() else None
     s = normalize_digits(str(value)).strip()
     s = s.replace(",", "").replace(" ", "").replace("%", "")
     # Strip trailing/leading currency codes if attached
@@ -30,9 +30,10 @@ def _parse_decimal(value: Any) -> Decimal | None:
     if not s:
         return None
     try:
-        return Decimal(s)
+        parsed = Decimal(s)
     except InvalidOperation:
         return None
+    return parsed if parsed.is_finite() else None
 
 
 class ExtractedLine(BaseModel):

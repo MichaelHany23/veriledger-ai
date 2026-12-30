@@ -560,3 +560,165 @@ def test_export_corrections_jsonl_and_json_labelled_data(corr_env) -> None:
     arr = exp_json.json()
     assert isinstance(arr, list) and len(arr) == 1
     assert arr[0]["correction_id"] == row["correction_id"]
+
+
+def test_c1_zero_lines_blocked_on_correct_and_posting(corr_env) -> None:
+    from app.schemas.invoice import ExtractedInvoice
+    from app.services.posting import PostingError, post_approved_invoice
+
+    client, _, sf, recs = corr_env
+    tok = _login(client, "reviewer@veriledger.local", "Reviewer123!")
+    math_rec = _find_rec(recs, fault_type="MATH", input_type="DIGITAL_PDF", language="en")
+    doc_id = _ingest_rec(client, tok, math_rec)["document_id"]
+
+    detail = client.get(
+        f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok}"}
+    ).json()
+    orig = next(e["parsed_json"] for e in detail["extractions"] if e["reader"] == "READER_A")
+    no_lines = _extraction_payload(orig)
+    no_lines["lines"] = []
+
+    r = client.post(
+        f"/api/v1/exceptions/{doc_id}/correct",
+        headers={"Authorization": f"Bearer {tok}"},
+        json=no_lines,
+    )
+    assert r.status_code == 400
+
+    # Defense in depth: post_approved_invoice itself must reject empty lines
+    with sf() as db:
+        doc = db.get(Document, doc_id)
+        assert doc is not None
+        doc.state = "APPROVED"
+        empty_inv = ExtractedInvoice.model_validate(no_lines)
+        with pytest.raises(PostingError, match="no line items"):
+            post_approved_invoice(
+                db,
+                document=doc,
+                extracted=empty_inv,
+                matched_lines=[],
+                correlation_id=doc.correlation_id,
+                actor_user_id=1,
+                actor_role="reviewer",
+            )
+
+
+def test_h1_reviewer_introduced_bank_mismatch_not_labeled_original(corr_env) -> None:
+    client, _, _, recs = corr_env
+    tok = _login(client, "reviewer@veriledger.local", "Reviewer123!")
+    math_rec = _find_rec(recs, fault_type="MATH", input_type="DIGITAL_PDF", language="en")
+    doc_id = _ingest_rec(client, tok, math_rec)["document_id"]
+
+    detail = client.get(
+        f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok}"}
+    ).json()
+    orig = next(e["parsed_json"] for e in detail["extractions"] if e["reader"] == "READER_A")
+
+    # Correction 1: reviewer introduces a mismatched IBAN (original IBAN was valid)
+    c1 = _extraction_payload(orig)
+    c1["iban"] = "EG000000000000000000000001"
+    r1 = client.post(
+        f"/api/v1/exceptions/{doc_id}/correct",
+        headers={"Authorization": f"Bearer {tok}"},
+        json=c1,
+    )
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["had_original_bank_mismatch"] is False
+    assert r1.json()["original_bank_mismatch"] is None
+
+    # Correction 2: reviewer edits total -> must STILL NOT mislabel c1's IBAN as original mismatch
+    c2 = dict(c1)
+    c2["total"] = f"{Decimal(str(orig['net'])) + Decimal(str(orig['vat_amount'])):.2f}"
+    r2 = client.post(
+        f"/api/v1/exceptions/{doc_id}/correct",
+        headers={"Authorization": f"Bearer {tok}"},
+        json=c2,
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["had_original_bank_mismatch"] is False
+    assert r2.json()["original_bank_mismatch"] is None
+
+    exp = client.get(
+        "/api/v1/corrections/export?format=json",
+        headers={"Authorization": f"Bearer {tok}"},
+    ).json()
+    assert len(exp) == 1
+    assert exp[0]["had_original_bank_mismatch"] is False
+
+
+def test_m1_nan_and_infinity_rejected_with_422_and_fail_closed_in_parser(corr_env) -> None:
+    from app.schemas.invoice import _parse_decimal
+
+    assert _parse_decimal("NaN") is None
+    assert _parse_decimal("Infinity") is None
+    assert _parse_decimal("-Infinity") is None
+
+    client, _, _, recs = corr_env
+    tok = _login(client, "reviewer@veriledger.local", "Reviewer123!")
+    math_rec = _find_rec(recs, fault_type="MATH", input_type="DIGITAL_PDF", language="en")
+    doc_id = _ingest_rec(client, tok, math_rec)["document_id"]
+    detail = client.get(
+        f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok}"}
+    ).json()
+    orig = next(e["parsed_json"] for e in detail["extractions"] if e["reader"] == "READER_A")
+
+    for field, bad_val in (("total", "NaN"), ("net", "Infinity"), ("vat_amount", "-Infinity")):
+        payload = _extraction_payload(orig)
+        payload[field] = bad_val
+        r = client.post(
+            f"/api/v1/exceptions/{doc_id}/correct",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=payload,
+        )
+        assert r.status_code == 422, f"{field}={bad_val} returned {r.status_code}: {r.text}"
+
+    for attr, bad_val in (("quantity", "NaN"), ("unit_price", "Infinity"), ("line_total", "NaN")):
+        payload = _extraction_payload(orig)
+        payload["lines"] = [dict(ln) for ln in payload["lines"]]  # type: ignore[union-attr]
+        payload["lines"][0][attr] = bad_val  # type: ignore[index]
+        r = client.post(
+            f"/api/v1/exceptions/{doc_id}/correct",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=payload,
+        )
+        assert r.status_code == 422, f"line.{attr}={bad_val} returned {r.status_code}: {r.text}"
+
+
+def test_m2_duplicate_on_correction_notifies_n8n(corr_env) -> None:
+    from unittest.mock import patch
+
+    client, _, _, recs = corr_env
+    tok = _login(client, "reviewer@veriledger.local", "Reviewer123!")
+
+    clean_rec = _find_rec(recs, fault_type="CLEAN", input_type="DIGITAL_PDF", language="en")
+    clean_ing = _ingest_rec(client, tok, clean_rec)
+    clean_detail = client.get(
+        f"/api/v1/documents/{clean_ing['document_id']}",
+        headers={"Authorization": f"Bearer {tok}"},
+    ).json()
+    clean_orig = next(
+        e["parsed_json"] for e in clean_detail["extractions"] if e["reader"] == "READER_A"
+    )
+
+    math_rec = _find_rec(recs, fault_type="MATH", input_type="DIGITAL_PDF", language="en")
+    doc_id = _ingest_rec(client, tok, math_rec)["document_id"]
+    math_detail = client.get(
+        f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok}"}
+    ).json()
+    math_orig = next(
+        e["parsed_json"] for e in math_detail["extractions"] if e["reader"] == "READER_A"
+    )
+    edited = _extraction_payload(math_orig)
+    edited["supplier_tax_id"] = clean_orig["supplier_tax_id"]
+    edited["invoice_number"] = clean_orig["invoice_number"]
+
+    with patch("app.api.routes.notify_n8n_decision", return_value=True) as mock_notify:
+        r = client.post(
+            f"/api/v1/exceptions/{doc_id}/correct",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=edited,
+        )
+    assert r.status_code == 200, r.text
+    assert r.json()["state"] == "REJECTED_DUPLICATE"
+    mock_notify.assert_called_once()
+    assert mock_notify.call_args.kwargs["decision"] == "REJECTED_DUPLICATE"
