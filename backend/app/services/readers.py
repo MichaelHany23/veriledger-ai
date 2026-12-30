@@ -20,7 +20,8 @@ import os
 import re
 import shutil
 import time
-from decimal import Decimal
+from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import httpx
@@ -124,8 +125,8 @@ _HEADER_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:المورد|اسم المورد)\s*:\s*(.+)$"),
     ),
     "supplier_tax_id": (
-        re.compile(r"(?:Tax\s*ID|VAT\s*(?:No|Number|Reg))\s*:\s*([A-Za-z0-9\-]+)", re.IGNORECASE),
-        re.compile(r"(?:الرقم الضريبي|رقم التسجيل الضريبي)\s*:\s*([A-Za-z0-9\-]+)"),
+        re.compile(r"(?:Tax\s*ID|VAT\s*(?:No|Number|Reg))\s*:\s*([A-Za-z0-9\-_.]+)", re.IGNORECASE),
+        re.compile(r"(?:الرقم الضريبي|رقم التسجيل الضريبي)\s*:\s*([A-Za-z0-9\-_.]+)"),
     ),
     "invoice_number": (
         re.compile(r"(?:Invoice\s*(?:Number|No\.?|#))\s*:\s*(.+)$", re.IGNORECASE),
@@ -140,8 +141,8 @@ _HEADER_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:تاريخ الاستحقاق)\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})"),
     ),
     "po_number": (
-        re.compile(r"(?:PO\s*(?:Number|No\.?|#))\s*:\s*([A-Za-z0-9\-/]+)", re.IGNORECASE),
-        re.compile(r"(?:رقم أمر الشراء)\s*:\s*([A-Za-z0-9\-/]+)"),
+        re.compile(r"(?:PO\s*(?:Number|No\.?|#))\s*:\s*([A-Za-z0-9\-/_.]+)", re.IGNORECASE),
+        re.compile(r"(?:رقم أمر الشراء)\s*:\s*([A-Za-z0-9\-/_.]+)"),
     ),
     "iban": (
         re.compile(r"(?:Bank\s*IBAN|IBAN)\s*:\s*([A-Za-z0-9 ]+)", re.IGNORECASE),
@@ -376,7 +377,7 @@ def extract_reader_a_scan(
         )
 
 
-def _configure_tesseract() -> str:
+def _configure_tesseract(psm: int = 3) -> str:
     """Resolve tesseract executable and tessdata config across Linux Docker and Windows host."""
     tess_cmd = shutil.which("tesseract")
     if not tess_cmd:
@@ -389,40 +390,113 @@ def _configure_tesseract() -> str:
     # On Windows dev host, use pure-ASCII relative spikes/tessdata if ara.traineddata is there.
     env_dir = os.environ.get("TESSDATA_PREFIX")
     if env_dir:
-        return "--oem 1 --psm 6"
+        return f"--oem 1 --psm {psm}"
 
     repo_root = Path(__file__).resolve().parents[3]
     local_tess = repo_root / "spikes" / "tessdata"
     if (local_tess / "ara.traineddata").exists():
         try:
             rel = local_tess.relative_to(Path.cwd()).as_posix()
-            return f"--tessdata-dir {rel} --oem 1 --psm 6"
+            return f"--tessdata-dir {rel} --oem 1 --psm {psm}"
         except ValueError:
             pass
-    return "--oem 1 --psm 6"
+    return f"--oem 1 --psm {psm}"
+
+
+def _merge_y_band_rows(
+    words: list[tuple[float, int, int, str]],
+    y_tolerance_px: float = 18.0,
+) -> list[str]:
+    """Group multi-pass OCR words that share the same printed horizontal row.
+
+    Deduplicates overlapping bounding boxes on the same row so that running multiple
+    OCR passes over the same pixels can never double-count a single printed number
+    (e.g. a single printed '100.00' cannot satisfy both unit_price=100.00 and
+    line_total=100.00).
+    """
+    if not words:
+        return []
+    ordered = sorted(words, key=lambda w: w[0])
+    bands: list[tuple[float, list[tuple[int, int, str]]]] = []
+    for y_mid, x_left, x_right, txt in ordered:
+        if bands and abs(y_mid - bands[-1][0]) <= y_tolerance_px:
+            bands[-1][1].append((x_left, x_right, txt))
+        else:
+            bands.append((y_mid, [(x_left, x_right, txt)]))
+
+    rows: list[str] = []
+    for _, items in bands:
+        items.sort(key=lambda t: (t[0], t[1]))
+        # Cluster horizontally overlapping boxes (same printed token seen by multiple passes)
+        clusters: list[tuple[int, int, list[str]]] = []
+        for x_left, x_right, txt in items:
+            if clusters and x_left < clusters[-1][1]:
+                c_left, c_right, texts = clusters[-1]
+                clusters[-1] = (c_left, max(c_right, x_right), texts)
+                if txt not in texts:
+                    texts.append(txt)
+            else:
+                clusters.append((x_left, x_right, [txt]))
+
+        row_tokens: list[str] = []
+        for _, _, texts in clusters:
+            row_tokens.extend(texts)
+        rows.append(" ".join(row_tokens))
+    return rows
 
 
 def extract_reader_b_ocr(pdf_bytes: bytes) -> ReaderOutput:
-    """Reader B verifier: Tesseract (ara+eng + eng) OCR over rendered PDF pages.
+    """Reader B verifier: 350 DPI dual-PSM Tesseract OCR with same-row Y-band grouping.
 
-    Running both ara+eng (for Arabic-Indic digits and Arabic text) and eng (for crisp
-    ASCII dates, IBANs, tax IDs, and Western numbers without Arabic LSTM interference)
-    stays CPU-only (~1.5s/page, 0 VRAM) while preserving strict exact-match agreement.
+    Runs four exact CPU-only passes per page (0 VRAM) using image_to_data word boxes:
+    - ara+eng --psm 6 / eng --psm 6: uniform block layout for headers and totals
+    - eng --psm 3 / ara+eng --psm 3: auto segmentation for bordered table rows
+    Words from the same printed horizontal line are grouped with horizontal overlap
+    deduplication so Arabic labels (read cleanly by ara+eng) and Western amounts (read
+    cleanly by eng) remain on their exact printed row without ever double-counting
+    identical tokens or mixing across rows.
     """
     t0 = time.perf_counter()
     try:
-        config = _configure_tesseract()
-        images = render_pdf_pages_to_images(pdf_bytes, dpi=300)
+        cfg_psm6 = _configure_tesseract(psm=6)
+        cfg_psm3 = _configure_tesseract(psm=3)
+        passes = (
+            ("ara+eng", cfg_psm6),
+            ("eng", cfg_psm6),
+            ("eng", cfg_psm3),
+            ("ara+eng", cfg_psm3),
+        )
+        images = render_pdf_pages_to_images(pdf_bytes, dpi=350)
         page_texts: list[str] = []
         for img in images:
-            text_bi = pytesseract.image_to_string(img, lang="ara+eng", config=config)
-            text_en = pytesseract.image_to_string(img, lang="eng", config=config)
-            page_texts.append(f"{text_bi}\n{text_en}")
+            chunks: list[str] = []
+            words: list[tuple[float, int, int, str]] = []
+            for lang, cfg in passes:
+                data = pytesseract.image_to_data(
+                    img, lang=lang, config=cfg, output_type=pytesseract.Output.DICT
+                )
+                native_lines: dict[tuple[int, int, int], list[str]] = defaultdict(list)
+                n_items = len(data["text"])
+                for i in range(n_items):
+                    txt = (data["text"][i] or "").strip()
+                    if not txt:
+                        continue
+                    key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+                    native_lines[key].append(txt)
+                    left = int(data["left"][i])
+                    width = max(int(data["width"][i]), 1)
+                    y_mid = float(data["top"][i]) + float(data["height"][i]) / 2.0
+                    words.append((y_mid, left, left + width, txt))
+                for k in sorted(native_lines):
+                    chunks.append(" ".join(native_lines[k]))
+            chunks.extend(_merge_y_band_rows(words))
+            page_texts.append("\n".join(chunks))
+
         full_text = "\n".join(page_texts)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return ReaderOutput(
             reader="READER_B",
-            engine_name="tesseract:ara+eng+eng",
+            engine_name="tesseract:dual-psm-yrow:350dpi",
             raw_text=full_text,
             parsed=None,
             duration_ms=elapsed_ms,
@@ -431,7 +505,7 @@ def extract_reader_b_ocr(pdf_bytes: bytes) -> ReaderOutput:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return ReaderOutput(
             reader="READER_B",
-            engine_name="tesseract:ara+eng+eng",
+            engine_name="tesseract:dual-psm-yrow:350dpi",
             raw_text="",
             parsed=None,
             duration_ms=elapsed_ms,
@@ -439,47 +513,171 @@ def extract_reader_b_ocr(pdf_bytes: bytes) -> ReaderOutput:
         )
 
 
-def _field_found_in_ocr(field_name: str, value: object, ocr_norm: str, ocr_compact: str) -> bool:
+_CURRENCY_ATTACH_PREFIX_RE = re.compile(r"\b(EGP|SAR|AED)(?=\d)", re.IGNORECASE)
+_CURRENCY_ATTACH_SUFFIX_RE = re.compile(r"(?<=\d)(EGP|SAR|AED)\b", re.IGNORECASE)
+_NUMERIC_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9.,\-/])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![A-Za-z0-9.,\-/])"
+)
+
+
+def _extract_decimal_tokens(text: str) -> list[Decimal]:
+    """Extract all standalone numeric tokens from normalized text and parse to exact Decimals."""
+    prep = _CURRENCY_ATTACH_PREFIX_RE.sub(r"\1 ", text)
+    prep = _CURRENCY_ATTACH_SUFFIX_RE.sub(r" \1", prep)
+    tokens: list[Decimal] = []
+    for match in _NUMERIC_TOKEN_RE.finditer(prep):
+        raw = match.group(0).replace(",", "")
+        try:
+            tokens.append(Decimal(raw))
+        except InvalidOperation:
+            continue
+    return tokens
+
+
+def _identifier_found_in_ocr(field_name: str, val_str: str, ocr_norm: str) -> bool:
+    """Match a whole identifier token with strict boundaries.
+
+    Treats '-', '/', '_', '.', and spaces as internal separators inside one identifier
+    (e.g. 'INV_7' matches 'INV_7' and 'INV / 7' matches 'INV-7'), while rejecting
+    truncated prefixes or extended suffixes (e.g. 'INV-7' never matches 'INV-7_2',
+    'INV-7.2', 'INV-7/2', or 'INV-72').
+    """
+    alnum_val = re.sub(r"[^A-Z0-9]", "", val_str)
+    if not alnum_val:
+        return False
+
+    inner = r"[\s\-/_.]*".join(re.escape(ch) for ch in alnum_val)
+    start_bound = r"(?<![A-Z0-9])(?<![A-Z0-9][\-/_.])"
+    end_bound = r"(?![A-Z0-9])(?![\-/_.][A-Z0-9])"
+    if field_name == "iban":
+        # Prevent truncated IBANs from stopping mid-way through a 4-char spaced IBAN
+        end_bound += r"(?!\s+[0-9]{4}(?:\b|\s))"
+
+    pattern = re.compile(start_bound + inner + end_bound)
+    return bool(pattern.search(ocr_norm))
+
+
+_ANY_AMOUNT_LABEL_RE = re.compile(
+    r"(?:"
+    r"NET\s+AMOUNT|SUB[\-\s]?TOTAL|\bNET\b|"
+    r"VAT\s+AMOUNT|TAX\s+AMOUNT|VAT\s+RATE|\bVAT\b|"
+    r"GRAND\s+TOTAL|TOTAL\s+DUE|INVOICE\s+TOTAL|LINE\s+TOTAL|\bTOTAL\b|"
+    r"المبلغ\s+الصافي|الصافي|"
+    r"قيمه\s+الضريبه|مبلغ\s+الضريبه|نسبه\s+الضريبه|الضريبه|"
+    r"الاجمالي\s+النهائي|اجمالي\s+الفاتوره|المجموع\s+الكلي|الاجمالي"
+    r")"
+)
+
+_AMOUNT_LABEL_RES: dict[str, re.Pattern[str]] = {
+    "net": re.compile(
+        r"(?:NET\s+AMOUNT|SUB[\-\s]?TOTAL|\bNET\b|المبلغ\s+الصافي|الصافي)"
+    ),
+    "vat_amount": re.compile(
+        r"(?:VAT\s+AMOUNT|TAX\s+AMOUNT|\bVAT\b(?!\s+RATE)|قيمه\s+الضريبه|مبلغ\s+الضريبه|(?<!نسبه\s)الضريبه)"
+    ),
+    "total": re.compile(
+        r"(?:GRAND\s+TOTAL|TOTAL\s+DUE|INVOICE\s+TOTAL|(?<!SUB)(?<!SUB-)(?<!LINE\s)\bTOTAL\b|"
+        r"الاجمالي\s+النهائي|اجمالي\s+الفاتوره|المجموع\s+الكلي|الاجمالي)"
+    ),
+}
+
+_TABLE_HEADER_TOKENS = ("سعر الوحده", "الكميه", "الوصف", "UNIT PRICE", "LINE TOTAL", "DESCRIPTION")
+
+
+def _labeled_amount_found_in_ocr(
+    field_name: str,
+    target: Decimal,
+    raw_lines: list[str],
+) -> bool:
+    """Verify net, vat_amount, or total on an OCR row carrying that field's own label."""
+    label_re = _AMOUNT_LABEL_RES[field_name]
+    for line in raw_lines:
+        if field_name == "total" and any(tok in line for tok in _TABLE_HEADER_TOKENS):
+            continue
+        if field_name == "vat_amount" and ("VAT RATE" in line or "نسبه الضريبه" in line):
+            # If the row ONLY has VAT RATE (and not VAT AMOUNT on the same line), skip it
+            if not re.search(r"(?:VAT\s+AMOUNT|TAX\s+AMOUNT|قيمه\s+الضريبه|مبلغ\s+الضريبه)", line):
+                continue
+
+        matches = list(label_re.finditer(line))
+        if not matches:
+            continue
+
+        all_labels = list(_ANY_AMOUNT_LABEL_RE.finditer(line))
+        if len(all_labels) == 1:
+            # Single labeled amount on this row (handles both LTR 'Label: 100.00' and
+            # RTL '100.00 :Label' row orders).
+            if target in _extract_decimal_tokens(line):
+                return True
+        else:
+            # Multiple amount labels on one row (e.g. 'Net: 100.00  VAT: 14.00  Total: 114.00'):
+            # restrict token search strictly to the slice from this label to the next label.
+            for m in matches:
+                next_starts = [lm.start() for lm in all_labels if lm.start() > m.start()]
+                seg_end = min(next_starts) if next_starts else len(line)
+                segment = line[m.end() : seg_end]
+                if target in _extract_decimal_tokens(segment):
+                    return True
+    return False
+
+
+def _date_found_in_ocr(val_str: str, ocr_norm: str) -> bool:
+    """Match a whole date token (YYYY-MM-DD, DD-MM-YYYY, or slash variants) with boundaries."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", val_str):
+        return _identifier_found_in_ocr("invoice_date", val_str, ocr_norm)
+
+    y, m, d = val_str.split("-")
+    sep = r"\s*[\-/]\s*"
+    patterns = (
+        rf"(?<![0-9\-/]){y}{sep}{m}{sep}{d}(?![0-9\-/])",
+        rf"(?<![0-9\-/]){d}{sep}{m}{sep}{y}(?![0-9\-/])",
+    )
+    return any(re.search(pat, ocr_norm) for pat in patterns)
+
+
+def _field_found_in_ocr(
+    field_name: str,
+    value: object,
+    ocr_norm: str,
+    raw_lines: list[str],
+    ocr_decimals: set[Decimal],
+) -> bool:
     """Check whether a normalized Reader A field value is corroborated by Reader B's OCR text."""
     if value is None:
         return False
 
     if isinstance(value, Decimal):
-        # Match either 10000.00 or 10,000.00 or 10000 in OCR text
-        candidates = {f"{value:.2f}", f"{value:,.2f}", str(value.normalize())}
-        ocr_no_commas = ocr_norm.replace(",", "")
-        return any(c in ocr_norm or c in ocr_no_commas for c in candidates)
+        if field_name in _AMOUNT_LABEL_RES:
+            return _labeled_amount_found_in_ocr(field_name, value, raw_lines)
+        return value in ocr_decimals
 
     val_str = normalize_for_agreement(str(value))
     if not val_str:
         return False
 
-    if val_str in ocr_norm or val_str.replace(" ", "") in ocr_compact:
-        return True
+    if field_name == "invoice_date":
+        return _date_found_in_ocr(val_str, ocr_norm)
 
-    # Handle ISO dates (YYYY-MM-DD) when Arabic OCR emits DD-MM-YYYY or spaces around hyphens
-    if field_name == "invoice_date" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", val_str):
-        y, m, d = val_str.split("-")
-        variants = (
-            f"{d}-{m}-{y}",
-            f"{y}/{m}/{d}",
-            f"{d}/{m}/{y}",
-            f"{y}{m}{d}",
-            f"{d}{m}{y}",
-        )
-        ocr_digits_only = re.sub(r"[^0-9]", "", ocr_norm)
-        if any(v in ocr_norm or v in ocr_compact for v in variants):
-            return True
-        if f"{y}{m}{d}" in ocr_digits_only or f"{d}{m}{y}" in ocr_digits_only:
-            return True
+    if field_name == "currency":
+        return bool(re.search(rf"(?<![A-Z0-9]){re.escape(val_str)}(?![A-Z0-9])", ocr_norm))
 
-    # Handle invoice numbers with flexible slash/space/hyphen formatting
-    if field_name in ("invoice_number", "po_number", "supplier_tax_id"):
-        alnum_val = re.sub(r"[^A-Z0-9]", "", val_str)
-        alnum_ocr = re.sub(r"[^A-Z0-9]", "", ocr_norm)
-        if alnum_val and alnum_val in alnum_ocr:
-            return True
+    if field_name in ("invoice_number", "po_number", "supplier_tax_id", "iban"):
+        return _identifier_found_in_ocr(field_name, val_str, ocr_norm)
 
+    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(val_str)}(?![A-Z0-9])", ocr_norm))
+
+
+def _line_confirmed_on_ocr_row(
+    quantity: Decimal,
+    unit_price: Decimal,
+    line_total: Decimal,
+    ocr_row_counters: list[Counter[Decimal]],
+) -> bool:
+    """Return True if exact quantity, unit_price, and line_total all appear on the same OCR row."""
+    required = Counter([quantity, unit_price, line_total])
+    for row_counts in ocr_row_counters:
+        if all(row_counts[val] >= cnt for val, cnt in required.items()):
+            return True
     return False
 
 
@@ -487,7 +685,7 @@ def verify_reader_agreement(
     reader_a: ReaderOutput,
     reader_b: ReaderOutput,
 ) -> AgreementReport:
-    """Verify all 9 required fields from Reader A against Reader B's normalized OCR text."""
+    """Verify all 9 required header fields AND all line item numbers against Reader B's OCR."""
     missing: list[str] = []
     disagreed: list[FieldDisagreement] = []
 
@@ -531,16 +729,26 @@ def verify_reader_agreement(
             )
         )
 
-    ocr_norm = normalize_for_agreement(normalize_digits(reader_b.raw_text))
-    ocr_compact = ocr_norm.replace(" ", "")
+    # Keep per-line structure for row-level line-item corroboration
+    raw_lines = [
+        normalize_for_agreement(normalize_digits(line))
+        for line in reader_b.raw_text.splitlines()
+        if line.strip()
+    ]
+    ocr_norm = "\n".join(raw_lines)
+    ocr_row_counters = [Counter(_extract_decimal_tokens(ln)) for ln in raw_lines]
+    ocr_decimals: set[Decimal] = set()
+    for cnt in ocr_row_counters:
+        ocr_decimals.update(cnt.keys())
 
     matched = 0
+    checked = len(REQUIRED_AGREEMENT_FIELDS)
     for field_name in REQUIRED_AGREEMENT_FIELDS:
         val = getattr(reader_a.parsed, field_name, None)
         if val is None or (isinstance(val, str) and not val.strip()):
             missing.append(field_name)
             continue
-        if _field_found_in_ocr(field_name, val, ocr_norm, ocr_compact):
+        if _field_found_in_ocr(field_name, val, ocr_norm, raw_lines, ocr_decimals):
             matched += 1
         else:
             disagreed.append(
@@ -551,12 +759,47 @@ def verify_reader_agreement(
                 )
             )
 
+    # Gap 5 fix: verify every line item's quantity, unit_price, and line_total on the same OCR row
+    lines = reader_a.parsed.lines
+    if not lines:
+        missing.append("lines")
+    else:
+        for idx, ln in enumerate(lines, start=1):
+            checked += 1
+            line_missing = False
+            for attr in ("quantity", "unit_price", "line_total"):
+                if getattr(ln, attr) is None:
+                    missing.append(f"line[{idx}].{attr}")
+                    line_missing = True
+            if line_missing:
+                continue
+            assert (
+                ln.quantity is not None
+                and ln.unit_price is not None
+                and ln.line_total is not None
+            )
+            if _line_confirmed_on_ocr_row(
+                ln.quantity, ln.unit_price, ln.line_total, ocr_row_counters
+            ):
+                matched += 1
+            else:
+                disagreed.append(
+                    FieldDisagreement(
+                        field_name=f"line[{idx}]",
+                        reader_a_value=(
+                            f"qty={ln.quantity}, price={ln.unit_price:.2f}, "
+                            f"total={ln.line_total:.2f}"
+                        ),
+                        reader_b_excerpt=ocr_norm[:180],
+                    )
+                )
+
     agreed = (len(missing) == 0) and (len(disagreed) == 0)
     return AgreementReport(
         agreed=agreed,
         missing_fields=missing,
         disagreed_fields=disagreed,
-        checked_fields=len(REQUIRED_AGREEMENT_FIELDS),
+        checked_fields=checked,
         matched_fields=matched,
     )
 

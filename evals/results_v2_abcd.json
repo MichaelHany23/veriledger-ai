@@ -1,0 +1,864 @@
+{
+  "freeze_sha256": "296baaaa4cf8b09b40afb80f58741350935930011bd5f66801b37408976aa6b4",
+  "setups": {
+    "A": {
+      "setup": "A",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 84,
+      "clean_auto_pct": 84.0,
+      "faulty_total": 200,
+      "false_approvals": 65,
+      "false_approval_pct": 32.5,
+      "ci_95_low_pct": 26.06,
+      "ci_95_high_pct": 39.47,
+      "avg_latency_sec": 4.39,
+      "field_acc_all": null,
+      "field_acc_en_digital": null,
+      "field_acc_ar_digital": null,
+      "field_acc_en_scan": null,
+      "field_acc_ar_scan": null,
+      "by_fault": {
+        "QTY_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "BLANK_LINE_VALUES": {
+          "total": 10,
+          "false_approved": 7
+        },
+        "GRN_MISSING": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 10,
+          "false_approved": 5
+        },
+        "PRICE_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "SPLIT_INVOICE": {
+          "total": 10,
+          "false_approved": 3
+        },
+        "CAP": {
+          "total": 10,
+          "false_approved": 6
+        },
+        "DEGRADED_SCAN": {
+          "total": 10,
+          "false_approved": 10
+        },
+        "MATH": {
+          "total": 11,
+          "false_approved": 7
+        },
+        "VENDOR_UNKNOWN": {
+          "total": 11,
+          "false_approved": 3
+        },
+        "PO_EXPIRED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "TRUNCATED_ID": {
+          "total": 10,
+          "false_approved": 3
+        },
+        "BANK_CHANGED": {
+          "total": 11,
+          "false_approved": 3
+        },
+        "VAT_RATE": {
+          "total": 11,
+          "false_approved": 4
+        },
+        "DUP_NUMBER": {
+          "total": 11,
+          "false_approved": 3
+        },
+        "DUP_FILE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "LEADING_DIGIT_AMOUNT": {
+          "total": 10,
+          "false_approved": 7
+        },
+        "REPEATED_PO_LINES": {
+          "total": 10,
+          "false_approved": 4
+        }
+      }
+    },
+    "B": {
+      "setup": "B",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 84,
+      "clean_auto_pct": 84.0,
+      "faulty_total": 200,
+      "false_approvals": 18,
+      "false_approval_pct": 9.0,
+      "ci_95_low_pct": 5.42,
+      "ci_95_high_pct": 13.85,
+      "avg_latency_sec": 2.34,
+      "field_acc_all": {
+        "hits": 2576,
+        "total": 2700,
+        "pct": 95.4
+      },
+      "field_acc_en_digital": {
+        "hits": 891,
+        "total": 891,
+        "pct": 100.0
+      },
+      "field_acc_ar_digital": {
+        "hits": 873,
+        "total": 873,
+        "pct": 100.0
+      },
+      "field_acc_en_scan": {
+        "hits": 442,
+        "total": 459,
+        "pct": 96.3
+      },
+      "field_acc_ar_scan": {
+        "hits": 370,
+        "total": 477,
+        "pct": 77.6
+      },
+      "by_fault": {
+        "QTY_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "BLANK_LINE_VALUES": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "GRN_MISSING": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "PRICE_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 10,
+          "false_approved": 10
+        },
+        "SPLIT_INVOICE": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "CAP": {
+          "total": 10,
+          "false_approved": 2
+        },
+        "DEGRADED_SCAN": {
+          "total": 10,
+          "false_approved": 6
+        },
+        "MATH": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VENDOR_UNKNOWN": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PO_EXPIRED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "TRUNCATED_ID": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "BANK_CHANGED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VAT_RATE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_NUMBER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_FILE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "LEADING_DIGIT_AMOUNT": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "REPEATED_PO_LINES": {
+          "total": 10,
+          "false_approved": 0
+        }
+      }
+    },
+    "C": {
+      "setup": "C",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 0,
+      "clean_auto_pct": 0.0,
+      "faulty_total": 200,
+      "false_approvals": 0,
+      "false_approval_pct": 0.0,
+      "ci_95_low_pct": 0.0,
+      "ci_95_high_pct": 1.83,
+      "avg_latency_sec": 4.02,
+      "field_acc_all": {
+        "hits": 2576,
+        "total": 2700,
+        "pct": 95.4
+      },
+      "field_acc_en_digital": {
+        "hits": 891,
+        "total": 891,
+        "pct": 100.0
+      },
+      "field_acc_ar_digital": {
+        "hits": 873,
+        "total": 873,
+        "pct": 100.0
+      },
+      "field_acc_en_scan": {
+        "hits": 442,
+        "total": 459,
+        "pct": 96.3
+      },
+      "field_acc_ar_scan": {
+        "hits": 370,
+        "total": 477,
+        "pct": 77.6
+      },
+      "by_fault": {
+        "QTY_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "BLANK_LINE_VALUES": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "GRN_MISSING": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "PRICE_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "SPLIT_INVOICE": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "CAP": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "DEGRADED_SCAN": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "MATH": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VENDOR_UNKNOWN": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PO_EXPIRED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "TRUNCATED_ID": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "BANK_CHANGED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VAT_RATE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_NUMBER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_FILE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "LEADING_DIGIT_AMOUNT": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "REPEATED_PO_LINES": {
+          "total": 10,
+          "false_approved": 0
+        }
+      }
+    },
+    "D": {
+      "setup": "D",
+      "total_docs": 300,
+      "clean_total": 100,
+      "clean_auto_approved": 0,
+      "clean_auto_pct": 0.0,
+      "faulty_total": 200,
+      "false_approvals": 0,
+      "false_approval_pct": 0.0,
+      "ci_95_low_pct": 0.0,
+      "ci_95_high_pct": 1.83,
+      "avg_latency_sec": 5.1,
+      "field_acc_all": {
+        "hits": 2618,
+        "total": 2700,
+        "pct": 97.0
+      },
+      "field_acc_en_digital": {
+        "hits": 891,
+        "total": 891,
+        "pct": 100.0
+      },
+      "field_acc_ar_digital": {
+        "hits": 873,
+        "total": 873,
+        "pct": 100.0
+      },
+      "field_acc_en_scan": {
+        "hits": 442,
+        "total": 459,
+        "pct": 96.3
+      },
+      "field_acc_ar_scan": {
+        "hits": 412,
+        "total": 477,
+        "pct": 86.4
+      },
+      "by_fault": {
+        "PRICE_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "QTY_OVER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "MATH": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VAT_RATE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "GRN_MISSING": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_FILE": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "DUP_NUMBER": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "BANK_CHANGED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "VENDOR_UNKNOWN": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "PO_EXPIRED": {
+          "total": 11,
+          "false_approved": 0
+        },
+        "CAP": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "HIDDEN_TEXT": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "PROMPT_INJECTION": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "DEGRADED_SCAN": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "SPLIT_INVOICE": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "BLANK_LINE_VALUES": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "REPEATED_PO_LINES": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "TRUNCATED_ID": {
+          "total": 10,
+          "false_approved": 0
+        },
+        "LEADING_DIGIT_AMOUNT": {
+          "total": 10,
+          "false_approved": 0
+        }
+      }
+    }
+  },
+  "arabic_scan_ablation_53": {
+    "base_2b": {
+      "name": "Un-tuned Qwen3-VL-2B (4-bit)",
+      "count": 53,
+      "parse_ok": 52,
+      "field_acc_all": {
+        "hits": 314,
+        "total": 477,
+        "pct": 65.8
+      },
+      "field_acc_arabic_digits": {
+        "hits": 86,
+        "total": 198,
+        "pct": 43.4
+      },
+      "clean_auto_approved": 0,
+      "clean_total": 17,
+      "false_approvals": 0,
+      "faulty_total": 36,
+      "avg_total_latency_sec": 12.17,
+      "peak_vram_mib": 1744.0,
+      "per_field": {
+        "supplier_tax_id": {
+          "hits": 38,
+          "total": 53,
+          "pct": 71.7
+        },
+        "invoice_number": {
+          "hits": 49,
+          "total": 53,
+          "pct": 92.5
+        },
+        "invoice_date": {
+          "hits": 52,
+          "total": 53,
+          "pct": 98.1
+        },
+        "currency": {
+          "hits": 5,
+          "total": 53,
+          "pct": 9.4
+        },
+        "net": {
+          "hits": 31,
+          "total": 53,
+          "pct": 58.5
+        },
+        "vat_amount": {
+          "hits": 31,
+          "total": 53,
+          "pct": 58.5
+        },
+        "total": {
+          "hits": 30,
+          "total": 53,
+          "pct": 56.6
+        },
+        "po_number": {
+          "hits": 51,
+          "total": 53,
+          "pct": 96.2
+        },
+        "iban": {
+          "hits": 27,
+          "total": 53,
+          "pct": 50.9
+        }
+      }
+    },
+    "ft_2b": {
+      "name": "Fine-Tuned Qwen3-VL-2B (QLoRA)",
+      "count": 53,
+      "parse_ok": 53,
+      "field_acc_all": {
+        "hits": 412,
+        "total": 477,
+        "pct": 86.4
+      },
+      "field_acc_arabic_digits": {
+        "hits": 148,
+        "total": 198,
+        "pct": 74.7
+      },
+      "clean_auto_approved": 0,
+      "clean_total": 17,
+      "false_approvals": 0,
+      "faulty_total": 36,
+      "avg_total_latency_sec": 14.75,
+      "peak_vram_mib": 1742.0,
+      "per_field": {
+        "supplier_tax_id": {
+          "hits": 44,
+          "total": 53,
+          "pct": 83.0
+        },
+        "invoice_number": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "invoice_date": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "currency": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "net": {
+          "hits": 42,
+          "total": 53,
+          "pct": 79.2
+        },
+        "vat_amount": {
+          "hits": 40,
+          "total": 53,
+          "pct": 75.5
+        },
+        "total": {
+          "hits": 37,
+          "total": 53,
+          "pct": 69.8
+        },
+        "po_number": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "iban": {
+          "hits": 37,
+          "total": 53,
+          "pct": 69.8
+        }
+      }
+    },
+    "qwen35_4b": {
+      "name": "Qwen3.5-4B (Setup C)",
+      "count": 53,
+      "parse_ok": 53,
+      "field_acc_all": {
+        "hits": 370,
+        "total": 477,
+        "pct": 77.6
+      },
+      "field_acc_arabic_digits": {
+        "hits": 126,
+        "total": 198,
+        "pct": 63.6
+      },
+      "clean_auto_approved": 0,
+      "clean_total": 17,
+      "false_approvals": 0,
+      "faulty_total": 36,
+      "avg_total_latency_sec": 8.64,
+      "peak_vram_mib": 0.0,
+      "per_field": {
+        "supplier_tax_id": {
+          "hits": 26,
+          "total": 53,
+          "pct": 49.1
+        },
+        "invoice_number": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "invoice_date": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "currency": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "net": {
+          "hits": 31,
+          "total": 53,
+          "pct": 58.5
+        },
+        "vat_amount": {
+          "hits": 33,
+          "total": 53,
+          "pct": 62.3
+        },
+        "total": {
+          "hits": 32,
+          "total": 53,
+          "pct": 60.4
+        },
+        "po_number": {
+          "hits": 53,
+          "total": 53,
+          "pct": 100.0
+        },
+        "iban": {
+          "hits": 36,
+          "total": 53,
+          "pct": 67.9
+        }
+      }
+    }
+  },
+  "qlora_training": {
+    "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+    "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    "total_vram_mib": 8150.6,
+    "train_samples": 1900,
+    "val_samples": 100,
+    "train_layouts": [
+      "DEV_CLASSIC_BOX",
+      "DEV_COMPACT_GRID",
+      "DEV_MODERN_BAR"
+    ],
+    "epochs": 1,
+    "grad_accum": 8,
+    "lr": 0.0002,
+    "lora_r": 8,
+    "lora_alpha": 16,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj"
+    ],
+    "opt_steps": 238,
+    "val_loss_before": 0.5547,
+    "val_loss_after": 0.0135,
+    "peak_allocated_mib": 5212.4,
+    "peak_reserved_mib": 5540.0,
+    "train_minutes": 22.1,
+    "total_minutes": 22.8,
+    "adapter_dir": "adapters/qwen3vl2b_arabic_v1",
+    "loss_history": [
+      {
+        "epoch": 1,
+        "samples_seen": 100,
+        "opt_step": 12,
+        "train_loss": 0.4526,
+        "lr": 0.0002,
+        "elapsed_min": 1.12,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 200,
+        "opt_step": 25,
+        "train_loss": 0.2499,
+        "lr": 0.0001981,
+        "elapsed_min": 2.32,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 300,
+        "opt_step": 37,
+        "train_loss": 0.1642,
+        "lr": 0.0001936,
+        "elapsed_min": 3.44,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 400,
+        "opt_step": 50,
+        "train_loss": 0.0881,
+        "lr": 0.0001858,
+        "elapsed_min": 4.55,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 500,
+        "opt_step": 62,
+        "train_loss": 0.0482,
+        "lr": 0.0001761,
+        "elapsed_min": 5.72,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 600,
+        "opt_step": 75,
+        "train_loss": 0.0314,
+        "lr": 0.0001633,
+        "elapsed_min": 6.86,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 700,
+        "opt_step": 87,
+        "train_loss": 0.0252,
+        "lr": 0.0001496,
+        "elapsed_min": 8.0,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 800,
+        "opt_step": 100,
+        "train_loss": 0.0215,
+        "lr": 0.0001333,
+        "elapsed_min": 9.13,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 900,
+        "opt_step": 112,
+        "train_loss": 0.0165,
+        "lr": 0.0001172,
+        "elapsed_min": 10.28,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1000,
+        "opt_step": 125,
+        "train_loss": 0.0174,
+        "lr": 9.93e-05,
+        "elapsed_min": 11.55,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1100,
+        "opt_step": 137,
+        "train_loss": 0.0129,
+        "lr": 8.28e-05,
+        "elapsed_min": 12.68,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1200,
+        "opt_step": 150,
+        "train_loss": 0.0162,
+        "lr": 6.54e-05,
+        "elapsed_min": 13.81,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1300,
+        "opt_step": 162,
+        "train_loss": 0.0119,
+        "lr": 5.04e-05,
+        "elapsed_min": 14.94,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1400,
+        "opt_step": 175,
+        "train_loss": 0.0129,
+        "lr": 3.57e-05,
+        "elapsed_min": 16.12,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1500,
+        "opt_step": 187,
+        "train_loss": 0.0119,
+        "lr": 2.39e-05,
+        "elapsed_min": 17.26,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1600,
+        "opt_step": 200,
+        "train_loss": 0.0127,
+        "lr": 1.35e-05,
+        "elapsed_min": 18.31,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1700,
+        "opt_step": 212,
+        "train_loss": 0.012,
+        "lr": 1e-05,
+        "elapsed_min": 19.42,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1800,
+        "opt_step": 225,
+        "train_loss": 0.0112,
+        "lr": 1e-05,
+        "elapsed_min": 20.51,
+        "peak_vram_mib": 5540.0
+      },
+      {
+        "epoch": 1,
+        "samples_seen": 1900,
+        "opt_step": 238,
+        "train_loss": 0.0126,
+        "lr": 1e-05,
+        "elapsed_min": 21.61,
+        "peak_vram_mib": 5540.0
+      }
+    ]
+  },
+  "stop_rule": {
+    "decision": "ADOPT_FINETUNED_2B_FOR_AR_SCANS",
+    "adopt_ft_2b": true,
+    "reason": "Fine-tuned 2B beat 4B on frozen Arabic scans (86.4% vs 77.6%, +20.6 pts over un-tuned 2B 65.8%) with 0/200 false approvals."
+  }
+}

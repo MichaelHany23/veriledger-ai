@@ -50,7 +50,6 @@ from app.schemas.invoice import AgreementReport, ExtractedInvoice, ReaderOutput
 from app.services.arabic_text import normalize_digits, normalize_for_agreement
 from app.services.pdf_intake import render_pdf_pages_to_images
 from app.services.readers import (
-    OLLAMA_INVOICE_JSON_SCHEMA,
     REQUIRED_AGREEMENT_FIELDS,
     extract_reader_a_digital,
     extract_reader_a_scan,
@@ -458,38 +457,14 @@ def _run_setup_b(
     scan_cache: dict[str, dict[str, Any]],
     scan_cache_path: Path,
 ) -> dict[str, Any]:
+    """Fair single-reader ablation: uses the EXACT same Reader A as Setup C for every input type
+    (pdfplumber+arabic_repair on digital PDFs, Ollama vision on scans), with NO Reader B OCR
+    verifier and NO hidden white-text check."""
     t0 = time.perf_counter()
     if rec["input_type"] == "DIGITAL_PDF":
-        raw_text = _extract_raw_pdf_text(pdf_bytes)
-        prompt = (
-            "Extract EVERY printed invoice field (supplier_name, supplier_tax_id, invoice_number, "
-            "invoice_date, due_date, currency, po_number, iban, net, vat_rate, vat_amount, total) "
-            "and ALL line items into JSON. Convert Arabic-Indic digits to Western (0-9), use "
-            "YYYY-MM-DD dates, 3-letter ISO currency codes, remove spaces from IBAN, and plain "
-            "numbers without currency symbols or thousands commas.\n\n"
-            f"INVOICE_TEXT:\n{raw_text}"
-        )
-        content, llm_ms, err = _ollama_chat_json(
-            prompt, OLLAMA_INVOICE_JSON_SCHEMA, num_predict=1024
-        )
-        parsed: ExtractedInvoice | None = None
-        if not err:
-            try:
-                parsed = ExtractedInvoice.model_validate(json.loads(content))
-            except Exception as exc:  # noqa: BLE001
-                err = f"Schema validation error: {exc}"
-        ra = ReaderOutput(
-            reader="READER_A",
-            engine_name=f"ollama:{MODEL_NAME}",
-            raw_text=content,
-            parsed=parsed,
-            duration_ms=llm_ms,
-            error=err,
-        )
-        extra_ms = int((time.perf_counter() - t0) * 1000) - llm_ms
+        ra = extract_reader_a_digital(pdf_bytes)
     else:
         ra = _get_or_cache_scan_reader_a(rec, pdf_bytes, scan_cache, scan_cache_path)
-        extra_ms = 0
 
     t_rules = time.perf_counter()
     missing = [
@@ -513,7 +488,10 @@ def _run_setup_b(
         agreement=agreement,
         settings=settings,
     )
-    total_ms = ra.duration_ms + max(0, extra_ms) + int((time.perf_counter() - t_rules) * 1000)
+    if rec["input_type"] == "DIGITAL_PDF":
+        total_ms = int((time.perf_counter() - t0) * 1000)
+    else:
+        total_ms = ra.duration_ms + int((time.perf_counter() - t_rules) * 1000)
 
     return {
         "doc_id": rec["doc_id"],
@@ -655,7 +633,7 @@ def _render_markdown(
         f"- **Manifest:** `{manifest_path.name}`",
         f"- **Manifest SHA-256 (freeze):** `{freeze_sha or 'unfrozen / dev smoke'}`",
         f"- **Reader A Model (scans & Setup A/B):** `{MODEL_NAME}` (local Ollama, RTX 5070 8 GB)",
-        "- **Reader B Engine (Setup C):** `tesseract:ara+eng+eng` @ 300 DPI (CPU-only)",
+        "- **Reader B Engine (Setup C):** `tesseract:dual-psm-yrow:350dpi` @ 350 DPI (CPU-only)",
         "- **Confidence Intervals:** Exact two-sided 95% Clopper-Pearson binomial CI",
         "",
         "## Headline Comparison",
@@ -788,6 +766,9 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--setups", type=str, default="a,b,c")
     parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "data" / "test")
+    parser.add_argument("--freeze-file", type=Path, default=FREEZE_FILE)
+    parser.add_argument("--out-json", type=Path, default=OUT_JSON)
+    parser.add_argument("--out-md", type=Path, default=OUT_MD)
     parser.add_argument("--write-report", action="store_true")
     args = parser.parse_args()
 
@@ -859,19 +840,25 @@ def main() -> int:
         k: _summarize_setup(k, [setup_caches[k][i] for i in target_ids if i in setup_caches[k]])
         for k in setups
     }
+    freeze_file = (
+        args.freeze_file if args.freeze_file.is_absolute() else REPO_ROOT / args.freeze_file
+    )
+    out_json = args.out_json if args.out_json.is_absolute() else REPO_ROOT / args.out_json
+    out_md = args.out_md if args.out_md.is_absolute() else REPO_ROOT / args.out_md
+
     freeze_sha = (
-        FREEZE_FILE.read_text(encoding="utf-8").splitlines()[0].strip()
-        if args.write_report and FREEZE_FILE.exists()
+        freeze_file.read_text(encoding="utf-8").splitlines()[0].strip()
+        if args.write_report and freeze_file.exists()
         else None
     )
 
     md = _render_markdown(summaries, args.manifest, freeze_sha)
     if args.write_report:
-        OUT_JSON.write_text(
+        out_json.write_text(
             json.dumps(
                 {
                     "manifest": str(args.manifest.resolve().relative_to(REPO_ROOT)),
-                    "freeze_file": str(FREEZE_FILE.relative_to(REPO_ROOT)),
+                    "freeze_file": str(freeze_file.resolve().relative_to(REPO_ROOT)),
                     "model": MODEL_NAME,
                     "summaries": summaries,
                 },
@@ -880,8 +867,8 @@ def main() -> int:
             ),
             encoding="utf-8",
         )
-        OUT_MD.write_text(md, encoding="utf-8")
-        print(f"\nSaved {OUT_JSON.relative_to(REPO_ROOT)} and {OUT_MD.relative_to(REPO_ROOT)}")
+        out_md.write_text(md, encoding="utf-8")
+        print(f"\nSaved {out_json.relative_to(REPO_ROOT)} and {out_md.relative_to(REPO_ROOT)}")
     else:
         print("\n" + md)
     return 0

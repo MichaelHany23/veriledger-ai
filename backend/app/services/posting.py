@@ -103,6 +103,20 @@ def post_approved_invoice(
     if extracted.total is None or extracted.net is None:
         raise PostingError("Cannot post invoice without net and total amounts.")
 
+    # Gap 6 fix: refuse to post incomplete or non-positive invoice lines (never coerce None -> 0)
+    for idx, ln in enumerate(extracted.lines, start=1):
+        if (
+            ln.quantity is None
+            or ln.unit_price is None
+            or ln.line_total is None
+            or ln.quantity <= Decimal(0)
+            or ln.unit_price <= Decimal(0)
+        ):
+            raise PostingError(
+                f"Cannot post invoice #{document.id}: line {idx} is incomplete "
+                "(quantity, unit_price, and line_total must be present and > 0)."
+            )
+
     total = q2(extracted.total)
     vat_amount = q2(extracted.vat_amount or Decimal("0.00"))
     net_implied = q2(total - vat_amount)
@@ -110,9 +124,15 @@ def post_approved_invoice(
     p_date = posting_date or date.today()
 
     if matched_lines:
+        for idx, ml in enumerate(matched_lines, start=1):
+            if ml.invoice_line.quantity is None or ml.invoice_line.quantity <= Decimal(0):
+                raise PostingError(
+                    f"Cannot post invoice #{document.id}: matched line {idx} is incomplete "
+                    "(quantity must be present and > 0)."
+                )
         grir_amount = sum(
             (
-                q2((ml.invoice_line.quantity or Decimal(0)) * ml.po_line.unit_price)
+                q2(ml.invoice_line.quantity * ml.po_line.unit_price)  # type: ignore[operator]
                 for ml in matched_lines
             ),
             Decimal("0.00"),

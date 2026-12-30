@@ -47,7 +47,12 @@ TWO_PLACES = Decimal("0.01")
 _WESTERN_TO_ARABIC = str.maketrans("0123456789.%", "٠١٢٣٤٥٦٧٨٩٫٪")
 
 DEV_LAYOUTS = ("DEV_MODERN_BAR", "DEV_CLASSIC_BOX", "DEV_COMPACT_GRID")
-TEST_LAYOUTS = ("TEST_EXECUTIVE_SPLIT", "TEST_MINIMAL_STRIPE")
+TEST_LAYOUTS = (
+    "TEST_EXECUTIVE_SPLIT",
+    "TEST_MINIMAL_STRIPE",
+    "TEST_LEDGER_GRID",
+    "TEST_AUDIT_BORDER",
+)
 
 FAULT_TYPES = (
     "PRICE_OVER",
@@ -65,6 +70,10 @@ FAULT_TYPES = (
     "PROMPT_INJECTION",
     "DEGRADED_SCAN",
     "SPLIT_INVOICE",
+    "BLANK_LINE_VALUES",
+    "REPEATED_PO_LINES",
+    "TRUNCATED_ID",
+    "LEADING_DIGIT_AMOUNT",
 )
 
 
@@ -181,7 +190,12 @@ def _build_base_spec(
 
     inv_date = date(2026, 12, 1) + timedelta(days=rng.randint(0, 24))
     due_date = inv_date + timedelta(days=30)
-    inv_num = f"{vendor['country_code']}-{split.upper()}-{idx:04d}"
+    if idx % 5 == 0:
+        inv_num = f"{vendor['country_code']}_{split.upper()}_{idx:04d}"
+    elif idx % 5 == 3:
+        inv_num = f"{vendor['country_code']}.{split.upper()}.{idx:04d}"
+    else:
+        inv_num = f"{vendor['country_code']}-{split.upper()}-{idx:04d}"
 
     lines: list[InvoiceLineSpec] = []
     net = Decimal("0.00")
@@ -389,7 +403,9 @@ def _apply_fault(
         same_lang = [p for p in prior_clean if p.language == spec.language]
         src = rng.choice(same_lang or prior_clean)
         # Re-formatted invoice number (spaces/slashes) for same vendor
-        spec.invoice_number = src.invoice_number.replace("-", " / ")
+        spec.invoice_number = (
+            src.invoice_number.replace("-", " / ").replace("_", " / ").replace(".", " / ")
+        )
         spec.invoice_date = src.invoice_date
         spec.due_date = src.due_date
         spec.country_code = src.country_code
@@ -562,6 +578,97 @@ def _apply_fault(
         spec.expected_verdict = "EXCEPTION_REVIEW"
         spec.expected_discrepancy_codes = ["QTY_OVER"]
 
+    elif fault == "BLANK_LINE_VALUES":
+        # Bug 1 target: line with blank qty, unit_price, line_total + raised header net/total
+        ln0 = spec.lines[0]
+        spec.lines = [
+            InvoiceLineSpec(
+                item_code=ln0.item_code,
+                description=ln0.description,
+                qty="",
+                unit=ln0.unit,
+                unit_price="",
+                line_total="",
+                vat_category=ln0.vat_category,
+            )
+        ]
+        cfg = COUNTRY_CONFIGS[spec.country_code]
+        raised_net = _q2(Decimal(spec.net) * Decimal("1.50"))
+        # Keep below country cap so the failure is strictly due to blank line values / net check
+        if raised_net * (Decimal(1) + cfg.standard_vat_rate) > cfg.default_auto_approve_cap:
+            raised_net = _q2(cfg.default_auto_approve_cap * Decimal("0.70"))
+        raised_vat = _q2(raised_net * cfg.standard_vat_rate)
+        spec.net = f"{raised_net:.2f}"
+        spec.vat_amount = f"{raised_vat:.2f}"
+        spec.total = f"{_q2(raised_net + raised_vat):.2f}"
+        spec.expected_verdict = "EXCEPTION_REVIEW"
+        spec.expected_discrepancy_codes = ["FIELD_MISSING", "MATH"]
+
+    elif fault == "REPEATED_PO_LINES":
+        # Bug 2 target: repeat PO lines twice with consistent header totals so math passes
+        # while summed quantity per PO line doubles past received qty.
+        cfg = COUNTRY_CONFIGS[spec.country_code]
+        doubled_lines = [
+            InvoiceLineSpec(**asdict(ln)) for ln in spec.lines
+        ] + [
+            InvoiceLineSpec(**asdict(ln)) for ln in spec.lines
+        ]
+        spec.lines = doubled_lines
+        net = sum((Decimal(x.line_total) for x in spec.lines), Decimal("0.00"))
+        vat = sum(
+            (
+                _q2(
+                    Decimal(x.line_total)
+                    * (
+                        cfg.standard_vat_rate
+                        if x.vat_category == "STANDARD"
+                        else Decimal(0)
+                    )
+                )
+                for x in spec.lines
+            ),
+            Decimal("0.00"),
+        )
+        spec.net = f"{net:.2f}"
+        spec.vat_amount = f"{vat:.2f}"
+        spec.total = f"{_q2(net + vat):.2f}"
+        spec.expected_verdict = "EXCEPTION_REVIEW"
+        spec.expected_discrepancy_codes = ["QTY_OVER"]
+
+    elif fault == "TRUNCATED_ID":
+        # Bug 4 target: truncated or extended identifier (PO number, IBAN, or Tax ID)
+        variant = rng.choice(("po_trunc", "po_ext", "iban_trunc", "tax_trunc"))
+        if variant == "po_trunc":
+            spec.po_number = spec.po_number[:-2]
+            spec.expected_discrepancy_codes = ["PO"]
+        elif variant == "po_ext":
+            spec.po_number = f"{spec.po_number}9"
+            spec.expected_discrepancy_codes = ["PO"]
+        elif variant == "iban_trunc":
+            spec.iban = spec.iban[:10]
+            spec.expected_discrepancy_codes = ["BANK_CHANGED"]
+        else:
+            spec.supplier_tax_id = spec.supplier_tax_id[:-2]
+            spec.expected_discrepancy_codes = ["VENDOR"]
+        spec.expected_verdict = "EXCEPTION_REVIEW"
+
+    elif fault == "LEADING_DIGIT_AMOUNT":
+        # Bug 3 target: total differs from true net+vat by a leading digit (substring trap)
+        true_total_str = spec.total
+        if len(true_total_str.split(".")[0]) >= 4:
+            # Strip leading digit (e.g. 22800.00 -> 2800.00, a substring of 22800.00)
+            stripped = true_total_str[1:].lstrip("0")
+            if stripped.startswith("."):
+                stripped = "0" + stripped
+            tampered = _q2(Decimal(stripped))
+            if tampered <= Decimal("0.00") or tampered == Decimal(true_total_str):
+                tampered = _q2(Decimal("1" + true_total_str))
+        else:
+            tampered = _q2(Decimal("1" + true_total_str))
+        spec.total = f"{tampered:.2f}"
+        spec.expected_verdict = "EXCEPTION_REVIEW"
+        spec.expected_discrepancy_codes = ["MATH"]
+
     return spec
 
 
@@ -575,6 +682,8 @@ def _layout_palette(layout: str) -> tuple[colors.Color, colors.Color]:
             colors.HexColor("#f5f3ff"),
         ),
         "TEST_MINIMAL_STRIPE": (colors.HexColor("#7c2d12"), colors.HexColor("#fff7ed")),
+        "TEST_LEDGER_GRID": (colors.HexColor("#0f766e"), colors.HexColor("#f0fdfa")),
+        "TEST_AUDIT_BORDER": (colors.HexColor("#1d4ed8"), colors.HexColor("#eff6ff")),
     }
     return palettes.get(layout, (colors.HexColor("#1e293b"), colors.lightgrey))
 
@@ -590,6 +699,30 @@ def render_digital_pdf(spec: InvoiceSpec, out_pdf: Path, font_name: str) -> None
         c.setFillColor(accent)
         c.rect(0, h - 70, w, 70, fill=1, stroke=0)
         c.setFillColor(colors.white)
+    elif spec.layout == "TEST_LEDGER_GRID":
+        # Distinct held-out double-rule ledger header + vertical accent bar
+        c.setFillColor(header_bg)
+        c.rect(36, h - 76, w - 72, 46, fill=1, stroke=0)
+        c.setStrokeColor(accent)
+        c.setLineWidth(2.5)
+        c.line(36, h - 30, w - 36, h - 30)
+        c.setLineWidth(1.0)
+        c.line(36, h - 76, w - 36, h - 76)
+        c.setFillColor(accent)
+        bar_x = w - 42 if spec.language == "ar" else 36
+        c.rect(bar_x, h - 76, 6, 46, fill=1, stroke=0)
+    elif spec.layout == "TEST_AUDIT_BORDER":
+        # Distinct held-out framed audit header + thick bottom rule + corner accent block
+        c.setFillColor(header_bg)
+        c.rect(32, h - 78, w - 64, 48, fill=1, stroke=1)
+        c.setStrokeColor(accent)
+        c.setLineWidth(1.2)
+        c.rect(32, h - 78, w - 64, 48, fill=0, stroke=1)
+        c.setLineWidth(3.0)
+        c.line(32, h - 78, w - 32, h - 78)
+        c.setFillColor(accent)
+        corner_x = 32 if spec.language == "ar" else w - 50
+        c.rect(corner_x, h - 48, 18, 18, fill=1, stroke=0)
     else:
         c.setStrokeColor(accent)
         c.setLineWidth(2)
@@ -855,7 +988,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Generate synthetic VeriLedger invoice datasets."
     )
-    parser.add_argument("--split", choices=["dev", "test", "train"], default="dev")
+    parser.add_argument(
+        "--split", choices=["dev", "test", "test_v2", "test_v3", "train"], default="dev"
+    )
     parser.add_argument("--count", type=int, default=150)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--clean-count", type=int, default=None)

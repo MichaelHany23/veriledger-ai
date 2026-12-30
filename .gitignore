@@ -29,6 +29,7 @@ frontend/.vite/
 data/uploads/
 data/dev/
 data/test/
+data/test_v2/
 data/real_scans/
 data/finetune/
 spikes/out/
