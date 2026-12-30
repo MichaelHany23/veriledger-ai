@@ -152,6 +152,19 @@ def compute_sensitive_changes_vs_original(
     return sorted(changed)
 
 
+def sensitive_editors_for_document(doc: Document) -> set[int]:
+    """Return user IDs who edited a sensitive field when sensitive changes remain active."""
+    if not doc.corrections or not doc.corrections[-1].sensitive_fields_changed:
+        return set()
+    editors: set[int] = set()
+    for corr in doc.corrections:
+        if any(
+            ch.get("field") in SENSITIVE_FIELDS for ch in (corr.changes_json or [])
+        ):
+            editors.add(corr.corrected_by_user_id)
+    return editors
+
+
 def get_effective_extracted_invoice(
     doc: Document,
 ) -> tuple[ExtractedInvoice | None, dict[str, Any] | None, bool]:

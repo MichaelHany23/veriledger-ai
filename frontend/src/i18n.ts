@@ -249,6 +249,8 @@ const dict = {
     exportCorrectionsBtn: "Export corrections",
     fieldDueDate: "Due date",
     fieldVatRate: "VAT rate",
+    fourEyesBlockedNotice:
+      "Four-eyes rule: another reviewer or admin must approve because you edited a sensitive field (IBAN, tax ID, or total).",
   },
   ar: {
     brand: "قَيد",
@@ -498,6 +500,8 @@ const dict = {
     exportCorrectionsBtn: "تصدير التعديلات",
     fieldDueDate: "تاريخ الاستحقاق",
     fieldVatRate: "نسبة الضريبة",
+    fourEyesBlockedNotice:
+      "قاعدة المراجعة الثنائية: يجب أن يعتمد الفاتورة مراجع آخر أو مدير لأنك عدّلت حقلاً حساساً (الآيبان أو الرقم الضريبي أو الإجمالي).",
   },
 } as const;
 

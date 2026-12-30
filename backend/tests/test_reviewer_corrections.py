@@ -218,18 +218,19 @@ def test_corrected_invoice_posts_only_after_human_approval_with_reason(corr_env)
     )
     assert save_resp.status_code == 200, save_resp.text
 
-    # Approving without a written reason must fail 400
+    # Approving without a written reason must fail 400 (using a second user due to 4-eyes rule)
+    admin_tok = _login(client, "admin@veriledger.local", "Admin123!")
     bad_approve = client.post(
         f"/api/v1/exceptions/{doc_id}/decide",
-        headers={"Authorization": f"Bearer {tok}"},
+        headers={"Authorization": f"Bearer {admin_tok}"},
         json={"decision": "APPROVED", "reason_text": "   "},
     )
     assert bad_approve.status_code == 400
 
-    # Approving with a written reason posts balanced JE using corrected total
+    # Approving with a written reason by a second user posts balanced JE using corrected total
     good_approve = client.post(
         f"/api/v1/exceptions/{doc_id}/decide",
-        headers={"Authorization": f"Bearer {tok}"},
+        headers={"Authorization": f"Bearer {admin_tok}"},
         json={
             "decision": "APPROVED",
             "reason_code": "MANUAL_OVERRIDE",
@@ -722,3 +723,61 @@ def test_m2_duplicate_on_correction_notifies_n8n(corr_env) -> None:
     assert r.json()["state"] == "REJECTED_DUPLICATE"
     mock_notify.assert_called_once()
     assert mock_notify.call_args.kwargs["decision"] == "REJECTED_DUPLICATE"
+
+
+def test_h2_four_eyes_blocks_same_user_approval_after_sensitive_edit(corr_env) -> None:
+    client, _, _, recs = corr_env
+    rev_tok = _login(client, "reviewer@veriledger.local", "Reviewer123!")
+    admin_tok = _login(client, "admin@veriledger.local", "Admin123!")
+
+    math_rec = _find_rec(recs, fault_type="MATH", input_type="DIGITAL_PDF", language="en")
+    doc_id = _ingest_rec(client, rev_tok, math_rec)["document_id"]
+    detail = client.get(
+        f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {rev_tok}"}
+    ).json()
+    orig = next(e["parsed_json"] for e in detail["extractions"] if e["reader"] == "READER_A")
+
+    # Reviewer edits a sensitive field (total)
+    edited = _extraction_payload(orig)
+    edited["total"] = f"{Decimal(str(orig['net'])) + Decimal(str(orig['vat_amount'])):.2f}"
+    r_edit = client.post(
+        f"/api/v1/exceptions/{doc_id}/correct",
+        headers={"Authorization": f"Bearer {rev_tok}"},
+        json=edited,
+    )
+    assert r_edit.status_code == 200, r_edit.text
+
+    # Same user attempting to approve their own sensitive edit must be blocked (403)
+    self_approve = client.post(
+        f"/api/v1/exceptions/{doc_id}/decide",
+        headers={"Authorization": f"Bearer {rev_tok}"},
+        json={"decision": "APPROVED", "reason_text": "Self-approving my own sensitive edit"},
+    )
+    assert self_approve.status_code == 403
+
+    # Even if a second user later makes a non-sensitive edit, the original sensitive editor
+    # still cannot approve their own sensitive change
+    follow_up = dict(edited)
+    follow_up["supplier_name"] = "Updated Supplier Display Name"
+    r_follow = client.post(
+        f"/api/v1/exceptions/{doc_id}/correct",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json=follow_up,
+    )
+    assert r_follow.status_code == 200, r_follow.text
+
+    still_blocked = client.post(
+        f"/api/v1/exceptions/{doc_id}/decide",
+        headers={"Authorization": f"Bearer {rev_tok}"},
+        json={"decision": "APPROVED", "reason_text": "Try bypassing 4-eyes via second edit"},
+    )
+    assert still_blocked.status_code == 403
+
+    # The second user (who did NOT edit any sensitive field) CAN approve with a written reason
+    second_user_approve = client.post(
+        f"/api/v1/exceptions/{doc_id}/decide",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"decision": "APPROVED", "reason_text": "Independent 4-eyes verification complete."},
+    )
+    assert second_user_approve.status_code == 200, second_user_approve.text
+    assert second_user_approve.json()["state"] == "POSTED"

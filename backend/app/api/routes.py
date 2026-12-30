@@ -79,6 +79,7 @@ from app.services.corrections import (
     CorrectionValidationError,
     apply_reviewer_correction,
     get_effective_extracted_invoice,
+    sensitive_editors_for_document,
 )
 from app.services.ingest import ingest_pdf_document
 from app.services.n8n_callback import (
@@ -646,6 +647,14 @@ def decide_exception(
         )
 
     if body.decision == "APPROVED":
+        if current_user.id in sensitive_editors_for_document(doc):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Four-eyes control: a different user must approve this invoice because "
+                    "you edited a sensitive field (IBAN, tax ID, or total)."
+                ),
+            )
         if not body.reason_text or not body.reason_text.strip():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
