@@ -452,3 +452,155 @@ def test_gap6_posting_refuses_incomplete_lines_on_manual_approval(db: Session) -
             correlation_id=doc.correlation_id,
             actor_role="admin",
         )
+
+
+# ---------------------------------------------------------------------------
+# Requirement 1: Identifiers with - / _ . and spaces as internal separators
+# ---------------------------------------------------------------------------
+
+
+def test_req1_underscore_and_dot_identifiers_confirm_exact_match() -> None:
+    parsed = _base_parsed_invoice(invoice_number="INV_7", po_number="PO.12_A")
+    ra = ReaderOutput(reader="READER_A", engine_name="test", parsed=parsed)
+    ocr = (
+        "Tax ID: 310-445-892\n"
+        "Invoice: INV_7\n"
+        "Date: 2026-12-10\n"
+        "PO: PO.12_A\n"
+        "IBAN: EG380019000500000000263180002\n"
+        "Currency: EGP\n"
+        "PUMP-100 Pump 2 50.00 100.00\n"
+        "Net Amount: 100.00\n"
+        "VAT Amount: 14.00\n"
+        "Grand Total: 114.00\n"
+    )
+    rb = ReaderOutput(reader="READER_B", engine_name="tesseract", raw_text=ocr)
+    report = verify_reader_agreement(ra, rb)
+    assert report.agreed is True, f"Unexpected disagreements: {report.disagreed_fields}"
+
+
+@pytest.mark.parametrize("ocr_inv", ["INV-7_2", "INV-7.2", "INV_7_2", "INV-7/2"])
+def test_req1_extended_separator_identifiers_do_not_confirm_prefix(ocr_inv: str) -> None:
+    parsed = _base_parsed_invoice(invoice_number="INV-7")
+    ra = ReaderOutput(reader="READER_A", engine_name="test", parsed=parsed)
+    ocr = (
+        "Tax ID: 310-445-892\n"
+        f"Invoice: {ocr_inv}\n"
+        "Date: 2026-12-10\n"
+        "PO: PO-12\n"
+        "IBAN: EG380019000500000000263180002\n"
+        "Currency: EGP\n"
+        "PUMP-100 Pump 2 50.00 100.00\n"
+        "Net Amount: 100.00\n"
+        "VAT Amount: 14.00\n"
+        "Grand Total: 114.00\n"
+    )
+    rb = ReaderOutput(reader="READER_B", engine_name="tesseract", raw_text=ocr)
+    report = verify_reader_agreement(ra, rb)
+    assert report.agreed is False
+    assert any(d.field_name == "invoice_number" for d in report.disagreed_fields)
+
+
+# ---------------------------------------------------------------------------
+# Requirement 2: Net, VAT, and Total must appear on the OCR row with their label
+# ---------------------------------------------------------------------------
+
+
+def test_req2_total_elsewhere_on_page_must_not_confirm_wrong_total() -> None:
+    parsed = _base_parsed_invoice(total=Decimal("114.00"))
+    ra = ReaderOutput(reader="READER_A", engine_name="test", parsed=parsed)
+    # 114.00 appears in a note/reference line, while the actual Total row says 999.00
+    ocr = (
+        "Tax ID: 310-445-892\n"
+        "Invoice: INV-17\n"
+        "Date: 2026-12-10\n"
+        "PO: PO-12\n"
+        "IBAN: EG380019000500000000263180002\n"
+        "Currency: EGP\n"
+        "PUMP-100 Pump 2 50.00 100.00\n"
+        "Notes: prior credit 114.00 applied\n"
+        "Net Amount: 100.00\n"
+        "VAT Amount: 14.00\n"
+        "Grand Total: 999.00\n"
+    )
+    rb = ReaderOutput(reader="READER_B", engine_name="tesseract", raw_text=ocr)
+    report = verify_reader_agreement(ra, rb)
+    assert report.agreed is False
+    assert any(d.field_name == "total" for d in report.disagreed_fields)
+
+
+def test_req2_net_and_vat_elsewhere_on_page_must_not_confirm_wrong_rows() -> None:
+    parsed = _base_parsed_invoice(net=Decimal("100.00"), vat_amount=Decimal("14.00"))
+    ra = ReaderOutput(reader="READER_A", engine_name="test", parsed=parsed)
+    # 100.00 is on the line item row and 14.00 is in a note, while Net/VAT rows say 500.00 / 70.00
+    ocr = (
+        "Tax ID: 310-445-892\n"
+        "Invoice: INV-17\n"
+        "Date: 2026-12-10\n"
+        "PO: PO-12\n"
+        "IBAN: EG380019000500000000263180002\n"
+        "Currency: EGP\n"
+        "PUMP-100 Pump 2 50.00 100.00\n"
+        "Notes: reference 14.00\n"
+        "Net Amount: 500.00\n"
+        "VAT Amount: 70.00\n"
+        "Grand Total: 114.00\n"
+    )
+    rb = ReaderOutput(reader="READER_B", engine_name="tesseract", raw_text=ocr)
+    report = verify_reader_agreement(ra, rb)
+    assert report.agreed is False
+    disag_names = {d.field_name for d in report.disagreed_fields}
+    assert "net" in disag_names
+    assert "vat_amount" in disag_names
+
+
+def test_req2_arabic_labeled_totals_confirm_and_reject_wrong_row() -> None:
+    parsed = _base_parsed_invoice(
+        net=Decimal("100.00"),
+        vat_amount=Decimal("14.00"),
+        total=Decimal("114.00"),
+    )
+    ra = ReaderOutput(reader="READER_A", engine_name="test", parsed=parsed)
+    ocr_bad = (
+        "الرقم الضريبي: 310-445-892\n"
+        "رقم الفاتورة: INV-17\n"
+        "تاريخ الفاتورة: 2026-12-10\n"
+        "رقم أمر الشراء: PO-12\n"
+        "الآيبان: EG380019000500000000263180002\n"
+        "العملة: EGP\n"
+        "PUMP-100 2 50.00 100.00\n"
+        "ملاحظة: رصيد سابق 114.00\n"
+        "الصافي: 100.00\n"
+        "قيمة الضريبة: 14.00\n"
+        "الإجمالي النهائي: 999.00\n"
+    )
+    rb_bad = ReaderOutput(reader="READER_B", engine_name="tesseract", raw_text=ocr_bad)
+    report_bad = verify_reader_agreement(ra, rb_bad)
+    assert report_bad.agreed is False
+    assert any(d.field_name == "total" for d in report_bad.disagreed_fields)
+
+
+def test_y_band_merge_deduplicates_overlapping_boxes_without_double_counting() -> None:
+    """Multi-pass OCR over the same printed token must not inflate multiset counts."""
+    from app.services.readers import _merge_y_band_rows
+
+    # Same printed row: qty=1 (x=700..720), price=100.00 (x=900..1020),
+    # total=200.00 (x=1300..1420), seen by two OCR passes at nearly identical coordinates:
+    words = [
+        (1200.0, 700, 720, "1"),
+        (1201.0, 701, 721, "1"),
+        (1200.0, 900, 1020, "100.00"),
+        (1202.0, 902, 1018, "100.00"),
+        (1200.0, 1300, 1420, "200.00"),
+        (1201.0, 1299, 1421, "200.00"),
+    ]
+    rows = _merge_y_band_rows(words)
+    assert len(rows) == 1
+    assert rows[0] == "1 100.00 200.00"
+
+    # Separate row 60px lower must stay a separate row
+    words_two_rows = words + [(1260.0, 900, 1020, "999.00")]
+    rows2 = _merge_y_band_rows(words_two_rows)
+    assert len(rows2) == 2
+    assert "999.00" not in rows2[0]
+    assert "999.00" in rows2[1]

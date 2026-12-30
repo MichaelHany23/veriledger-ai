@@ -633,7 +633,7 @@ def _render_markdown(
         f"- **Manifest:** `{manifest_path.name}`",
         f"- **Manifest SHA-256 (freeze):** `{freeze_sha or 'unfrozen / dev smoke'}`",
         f"- **Reader A Model (scans & Setup A/B):** `{MODEL_NAME}` (local Ollama, RTX 5070 8 GB)",
-        "- **Reader B Engine (Setup C):** `tesseract:ara+eng+eng` @ 300 DPI (CPU-only)",
+        "- **Reader B Engine (Setup C):** `tesseract:dual-psm-yrow:350dpi` @ 350 DPI (CPU-only)",
         "- **Confidence Intervals:** Exact two-sided 95% Clopper-Pearson binomial CI",
         "",
         "## Headline Comparison",

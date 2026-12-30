@@ -185,7 +185,12 @@ def _build_base_spec(
 
     inv_date = date(2026, 12, 1) + timedelta(days=rng.randint(0, 24))
     due_date = inv_date + timedelta(days=30)
-    inv_num = f"{vendor['country_code']}-{split.upper()}-{idx:04d}"
+    if idx % 5 == 0:
+        inv_num = f"{vendor['country_code']}_{split.upper()}_{idx:04d}"
+    elif idx % 5 == 3:
+        inv_num = f"{vendor['country_code']}.{split.upper()}.{idx:04d}"
+    else:
+        inv_num = f"{vendor['country_code']}-{split.upper()}-{idx:04d}"
 
     lines: list[InvoiceLineSpec] = []
     net = Decimal("0.00")
@@ -393,7 +398,9 @@ def _apply_fault(
         same_lang = [p for p in prior_clean if p.language == spec.language]
         src = rng.choice(same_lang or prior_clean)
         # Re-formatted invoice number (spaces/slashes) for same vendor
-        spec.invoice_number = src.invoice_number.replace("-", " / ")
+        spec.invoice_number = (
+            src.invoice_number.replace("-", " / ").replace("_", " / ").replace(".", " / ")
+        )
         spec.invoice_date = src.invoice_date
         spec.due_date = src.due_date
         spec.country_code = src.country_code

@@ -20,7 +20,7 @@ import os
 import re
 import shutil
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -125,8 +125,8 @@ _HEADER_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:المورد|اسم المورد)\s*:\s*(.+)$"),
     ),
     "supplier_tax_id": (
-        re.compile(r"(?:Tax\s*ID|VAT\s*(?:No|Number|Reg))\s*:\s*([A-Za-z0-9\-]+)", re.IGNORECASE),
-        re.compile(r"(?:الرقم الضريبي|رقم التسجيل الضريبي)\s*:\s*([A-Za-z0-9\-]+)"),
+        re.compile(r"(?:Tax\s*ID|VAT\s*(?:No|Number|Reg))\s*:\s*([A-Za-z0-9\-_.]+)", re.IGNORECASE),
+        re.compile(r"(?:الرقم الضريبي|رقم التسجيل الضريبي)\s*:\s*([A-Za-z0-9\-_.]+)"),
     ),
     "invoice_number": (
         re.compile(r"(?:Invoice\s*(?:Number|No\.?|#))\s*:\s*(.+)$", re.IGNORECASE),
@@ -141,8 +141,8 @@ _HEADER_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:تاريخ الاستحقاق)\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})"),
     ),
     "po_number": (
-        re.compile(r"(?:PO\s*(?:Number|No\.?|#))\s*:\s*([A-Za-z0-9\-/]+)", re.IGNORECASE),
-        re.compile(r"(?:رقم أمر الشراء)\s*:\s*([A-Za-z0-9\-/]+)"),
+        re.compile(r"(?:PO\s*(?:Number|No\.?|#))\s*:\s*([A-Za-z0-9\-/_.]+)", re.IGNORECASE),
+        re.compile(r"(?:رقم أمر الشراء)\s*:\s*([A-Za-z0-9\-/_.]+)"),
     ),
     "iban": (
         re.compile(r"(?:Bank\s*IBAN|IBAN)\s*:\s*([A-Za-z0-9 ]+)", re.IGNORECASE),
@@ -377,7 +377,7 @@ def extract_reader_a_scan(
         )
 
 
-def _configure_tesseract() -> str:
+def _configure_tesseract(psm: int = 3) -> str:
     """Resolve tesseract executable and tessdata config across Linux Docker and Windows host."""
     tess_cmd = shutil.which("tesseract")
     if not tess_cmd:
@@ -388,44 +388,115 @@ def _configure_tesseract() -> str:
         pytesseract.pytesseract.tesseract_cmd = tess_cmd
 
     # On Windows dev host, use pure-ASCII relative spikes/tessdata if ara.traineddata is there.
-    # Use --psm 3 (automatic page segmentation) so bordered invoice line-item tables are preserved
-    # row-by-row instead of collapsed by --psm 6.
     env_dir = os.environ.get("TESSDATA_PREFIX")
     if env_dir:
-        return "--oem 1 --psm 3"
+        return f"--oem 1 --psm {psm}"
 
     repo_root = Path(__file__).resolve().parents[3]
     local_tess = repo_root / "spikes" / "tessdata"
     if (local_tess / "ara.traineddata").exists():
         try:
             rel = local_tess.relative_to(Path.cwd()).as_posix()
-            return f"--tessdata-dir {rel} --oem 1 --psm 3"
+            return f"--tessdata-dir {rel} --oem 1 --psm {psm}"
         except ValueError:
             pass
-    return "--oem 1 --psm 3"
+    return f"--oem 1 --psm {psm}"
+
+
+def _merge_y_band_rows(
+    words: list[tuple[float, int, int, str]],
+    y_tolerance_px: float = 18.0,
+) -> list[str]:
+    """Group multi-pass OCR words that share the same printed horizontal row.
+
+    Deduplicates overlapping bounding boxes on the same row so that running multiple
+    OCR passes over the same pixels can never double-count a single printed number
+    (e.g. a single printed '100.00' cannot satisfy both unit_price=100.00 and
+    line_total=100.00).
+    """
+    if not words:
+        return []
+    ordered = sorted(words, key=lambda w: w[0])
+    bands: list[tuple[float, list[tuple[int, int, str]]]] = []
+    for y_mid, x_left, x_right, txt in ordered:
+        if bands and abs(y_mid - bands[-1][0]) <= y_tolerance_px:
+            bands[-1][1].append((x_left, x_right, txt))
+        else:
+            bands.append((y_mid, [(x_left, x_right, txt)]))
+
+    rows: list[str] = []
+    for _, items in bands:
+        items.sort(key=lambda t: (t[0], t[1]))
+        # Cluster horizontally overlapping boxes (same printed token seen by multiple passes)
+        clusters: list[tuple[int, int, list[str]]] = []
+        for x_left, x_right, txt in items:
+            if clusters and x_left < clusters[-1][1]:
+                c_left, c_right, texts = clusters[-1]
+                clusters[-1] = (c_left, max(c_right, x_right), texts)
+                if txt not in texts:
+                    texts.append(txt)
+            else:
+                clusters.append((x_left, x_right, [txt]))
+
+        row_tokens: list[str] = []
+        for _, _, texts in clusters:
+            row_tokens.extend(texts)
+        rows.append(" ".join(row_tokens))
+    return rows
 
 
 def extract_reader_b_ocr(pdf_bytes: bytes) -> ReaderOutput:
-    """Reader B verifier: Tesseract (ara+eng + eng) OCR over rendered PDF pages.
+    """Reader B verifier: 350 DPI dual-PSM Tesseract OCR with same-row Y-band grouping.
 
-    Running both ara+eng (for Arabic-Indic digits and Arabic text) and eng (for crisp
-    ASCII dates, IBANs, tax IDs, and Western numbers without Arabic LSTM interference)
-    stays CPU-only (~1.5s/page, 0 VRAM) while preserving strict exact-match agreement.
+    Runs four exact CPU-only passes per page (0 VRAM) using image_to_data word boxes:
+    - ara+eng --psm 6 / eng --psm 6: uniform block layout for headers and totals
+    - eng --psm 3 / ara+eng --psm 3: auto segmentation for bordered table rows
+    Words from the same printed horizontal line are grouped with horizontal overlap
+    deduplication so Arabic labels (read cleanly by ara+eng) and Western amounts (read
+    cleanly by eng) remain on their exact printed row without ever double-counting
+    identical tokens or mixing across rows.
     """
     t0 = time.perf_counter()
     try:
-        config = _configure_tesseract()
-        images = render_pdf_pages_to_images(pdf_bytes, dpi=300)
+        cfg_psm6 = _configure_tesseract(psm=6)
+        cfg_psm3 = _configure_tesseract(psm=3)
+        passes = (
+            ("ara+eng", cfg_psm6),
+            ("eng", cfg_psm6),
+            ("eng", cfg_psm3),
+            ("ara+eng", cfg_psm3),
+        )
+        images = render_pdf_pages_to_images(pdf_bytes, dpi=350)
         page_texts: list[str] = []
         for img in images:
-            text_bi = pytesseract.image_to_string(img, lang="ara+eng", config=config)
-            text_en = pytesseract.image_to_string(img, lang="eng", config=config)
-            page_texts.append(f"{text_bi}\n{text_en}")
+            chunks: list[str] = []
+            words: list[tuple[float, int, int, str]] = []
+            for lang, cfg in passes:
+                data = pytesseract.image_to_data(
+                    img, lang=lang, config=cfg, output_type=pytesseract.Output.DICT
+                )
+                native_lines: dict[tuple[int, int, int], list[str]] = defaultdict(list)
+                n_items = len(data["text"])
+                for i in range(n_items):
+                    txt = (data["text"][i] or "").strip()
+                    if not txt:
+                        continue
+                    key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+                    native_lines[key].append(txt)
+                    left = int(data["left"][i])
+                    width = max(int(data["width"][i]), 1)
+                    y_mid = float(data["top"][i]) + float(data["height"][i]) / 2.0
+                    words.append((y_mid, left, left + width, txt))
+                for k in sorted(native_lines):
+                    chunks.append(" ".join(native_lines[k]))
+            chunks.extend(_merge_y_band_rows(words))
+            page_texts.append("\n".join(chunks))
+
         full_text = "\n".join(page_texts)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return ReaderOutput(
             reader="READER_B",
-            engine_name="tesseract:ara+eng+eng",
+            engine_name="tesseract:dual-psm-yrow:350dpi",
             raw_text=full_text,
             parsed=None,
             duration_ms=elapsed_ms,
@@ -434,7 +505,7 @@ def extract_reader_b_ocr(pdf_bytes: bytes) -> ReaderOutput:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return ReaderOutput(
             reader="READER_B",
-            engine_name="tesseract:ara+eng+eng",
+            engine_name="tesseract:dual-psm-yrow:350dpi",
             raw_text="",
             parsed=None,
             duration_ms=elapsed_ms,
@@ -466,23 +537,88 @@ def _extract_decimal_tokens(text: str) -> list[Decimal]:
 def _identifier_found_in_ocr(field_name: str, val_str: str, ocr_norm: str) -> bool:
     """Match a whole identifier token with strict boundaries.
 
-    Allows spacing, hyphen, or slash differences *inside* one identifier (e.g. 'INV / 17'
-    for 'INV-17' or 'EG38 0019 ...' for 'EG380019...'), while rejecting truncated prefixes
-    or suffixes (e.g. 'INV-1' never matches 'INV-17' or 'INV-1-REV2').
+    Treats '-', '/', '_', '.', and spaces as internal separators inside one identifier
+    (e.g. 'INV_7' matches 'INV_7' and 'INV / 7' matches 'INV-7'), while rejecting
+    truncated prefixes or extended suffixes (e.g. 'INV-7' never matches 'INV-7_2',
+    'INV-7.2', 'INV-7/2', or 'INV-72').
     """
     alnum_val = re.sub(r"[^A-Z0-9]", "", val_str)
     if not alnum_val:
         return False
 
-    inner = r"[\s\-/]*".join(re.escape(ch) for ch in alnum_val)
-    start_bound = r"(?<![A-Z0-9])(?<![A-Z0-9][\-/])"
-    end_bound = r"(?![A-Z0-9])(?![\-/][A-Z0-9])"
+    inner = r"[\s\-/_.]*".join(re.escape(ch) for ch in alnum_val)
+    start_bound = r"(?<![A-Z0-9])(?<![A-Z0-9][\-/_.])"
+    end_bound = r"(?![A-Z0-9])(?![\-/_.][A-Z0-9])"
     if field_name == "iban":
         # Prevent truncated IBANs from stopping mid-way through a 4-char spaced IBAN
         end_bound += r"(?!\s+[0-9]{4}(?:\b|\s))"
 
     pattern = re.compile(start_bound + inner + end_bound)
     return bool(pattern.search(ocr_norm))
+
+
+_ANY_AMOUNT_LABEL_RE = re.compile(
+    r"(?:"
+    r"NET\s+AMOUNT|SUB[\-\s]?TOTAL|\bNET\b|"
+    r"VAT\s+AMOUNT|TAX\s+AMOUNT|VAT\s+RATE|\bVAT\b|"
+    r"GRAND\s+TOTAL|TOTAL\s+DUE|INVOICE\s+TOTAL|LINE\s+TOTAL|\bTOTAL\b|"
+    r"المبلغ\s+الصافي|الصافي|"
+    r"قيمه\s+الضريبه|مبلغ\s+الضريبه|نسبه\s+الضريبه|الضريبه|"
+    r"الاجمالي\s+النهائي|اجمالي\s+الفاتوره|المجموع\s+الكلي|الاجمالي"
+    r")"
+)
+
+_AMOUNT_LABEL_RES: dict[str, re.Pattern[str]] = {
+    "net": re.compile(
+        r"(?:NET\s+AMOUNT|SUB[\-\s]?TOTAL|\bNET\b|المبلغ\s+الصافي|الصافي)"
+    ),
+    "vat_amount": re.compile(
+        r"(?:VAT\s+AMOUNT|TAX\s+AMOUNT|\bVAT\b(?!\s+RATE)|قيمه\s+الضريبه|مبلغ\s+الضريبه|(?<!نسبه\s)الضريبه)"
+    ),
+    "total": re.compile(
+        r"(?:GRAND\s+TOTAL|TOTAL\s+DUE|INVOICE\s+TOTAL|(?<!SUB)(?<!SUB-)(?<!LINE\s)\bTOTAL\b|"
+        r"الاجمالي\s+النهائي|اجمالي\s+الفاتوره|المجموع\s+الكلي|الاجمالي)"
+    ),
+}
+
+_TABLE_HEADER_TOKENS = ("سعر الوحده", "الكميه", "الوصف", "UNIT PRICE", "LINE TOTAL", "DESCRIPTION")
+
+
+def _labeled_amount_found_in_ocr(
+    field_name: str,
+    target: Decimal,
+    raw_lines: list[str],
+) -> bool:
+    """Verify net, vat_amount, or total on an OCR row carrying that field's own label."""
+    label_re = _AMOUNT_LABEL_RES[field_name]
+    for line in raw_lines:
+        if field_name == "total" and any(tok in line for tok in _TABLE_HEADER_TOKENS):
+            continue
+        if field_name == "vat_amount" and ("VAT RATE" in line or "نسبه الضريبه" in line):
+            # If the row ONLY has VAT RATE (and not VAT AMOUNT on the same line), skip it
+            if not re.search(r"(?:VAT\s+AMOUNT|TAX\s+AMOUNT|قيمه\s+الضريبه|مبلغ\s+الضريبه)", line):
+                continue
+
+        matches = list(label_re.finditer(line))
+        if not matches:
+            continue
+
+        all_labels = list(_ANY_AMOUNT_LABEL_RE.finditer(line))
+        if len(all_labels) == 1:
+            # Single labeled amount on this row (handles both LTR 'Label: 100.00' and
+            # RTL '100.00 :Label' row orders).
+            if target in _extract_decimal_tokens(line):
+                return True
+        else:
+            # Multiple amount labels on one row (e.g. 'Net: 100.00  VAT: 14.00  Total: 114.00'):
+            # restrict token search strictly to the slice from this label to the next label.
+            for m in matches:
+                next_starts = [lm.start() for lm in all_labels if lm.start() > m.start()]
+                seg_end = min(next_starts) if next_starts else len(line)
+                segment = line[m.end() : seg_end]
+                if target in _extract_decimal_tokens(segment):
+                    return True
+    return False
 
 
 def _date_found_in_ocr(val_str: str, ocr_norm: str) -> bool:
@@ -503,6 +639,7 @@ def _field_found_in_ocr(
     field_name: str,
     value: object,
     ocr_norm: str,
+    raw_lines: list[str],
     ocr_decimals: set[Decimal],
 ) -> bool:
     """Check whether a normalized Reader A field value is corroborated by Reader B's OCR text."""
@@ -510,6 +647,8 @@ def _field_found_in_ocr(
         return False
 
     if isinstance(value, Decimal):
+        if field_name in _AMOUNT_LABEL_RES:
+            return _labeled_amount_found_in_ocr(field_name, value, raw_lines)
         return value in ocr_decimals
 
     val_str = normalize_for_agreement(str(value))
@@ -609,7 +748,7 @@ def verify_reader_agreement(
         if val is None or (isinstance(val, str) and not val.strip()):
             missing.append(field_name)
             continue
-        if _field_found_in_ocr(field_name, val, ocr_norm, ocr_decimals):
+        if _field_found_in_ocr(field_name, val, ocr_norm, raw_lines, ocr_decimals):
             matched += 1
         else:
             disagreed.append(
