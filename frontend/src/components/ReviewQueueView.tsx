@@ -371,6 +371,19 @@ export function ReviewQueueView({
   const activeExtraction: ExtractedInvoiceJson | null =
     detail?.effective_extraction ?? readerA?.parsed_json ?? null;
   const sensitiveSet = new Set(detail?.sensitive_fields_changed ?? []);
+  const blockedByFourEyes = Boolean(
+    sensitiveSet.size > 0 &&
+      (detail?.corrections ?? []).some(
+        (c) =>
+          c.corrected_by_user_id === user.id &&
+          c.changes.some(
+            (ch) =>
+              ch.field === "iban" ||
+              ch.field === "supplier_tax_id" ||
+              ch.field === "total"
+          )
+      )
+  );
   const disagreedMap = new Map(
     (detail?.discrepancies ?? [])
       .filter((d) => d.code === "READER_DISAGREE" && d.field_name)
@@ -1429,13 +1442,28 @@ export function ReviewQueueView({
                       boxShadow: "var(--shadow-popover)",
                     }}
                   >
+                    {blockedByFourEyes && (
+                      <div
+                        role="status"
+                        className="rounded-lg border px-3 py-2 text-[13px] flex items-center gap-2"
+                        style={{
+                          backgroundColor: "var(--yellow-soft)",
+                          borderColor: "var(--yellow-border)",
+                          color: "var(--ink)",
+                        }}
+                      >
+                        <LockSimpleIcon size={16} className="shrink-0" />
+                        <span>{tr.fourEyesBlockedNotice}</span>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
+                        disabled={blockedByFourEyes}
                         onClick={() =>
                           setDecisionDrawer((d) => (d === "approve" ? null : "approve"))
                         }
-                        className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold text-white cursor-pointer"
+                        className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         style={{ backgroundColor: "var(--green)" }}
                       >
                         <CheckCircleIcon size={19} weight="bold" />

@@ -79,6 +79,7 @@ from app.services.corrections import (
     CorrectionValidationError,
     apply_reviewer_correction,
     get_effective_extracted_invoice,
+    sensitive_editors_for_document,
 )
 from app.services.ingest import ingest_pdf_document
 from app.services.n8n_callback import (
@@ -239,9 +240,10 @@ def get_document(
     orig_bm: OriginalBankMismatchOut | None = None
     if has_corr:
         latest = doc.corrections[-1]
+        first = doc.corrections[0]
         sensitive_fields = list(latest.sensitive_fields_changed or [])
-        if latest.original_bank_mismatch_json:
-            orig_bm = OriginalBankMismatchOut(**latest.original_bank_mismatch_json)
+        if first.had_original_bank_mismatch and first.original_bank_mismatch_json:
+            orig_bm = OriginalBankMismatchOut(**first.original_bank_mismatch_json)
     else:
         bank_disc = next((d for d in doc.discrepancies if d.code == "BANK_CHANGED"), None)
         if bank_disc is not None:
@@ -485,6 +487,7 @@ def correct_exception_extraction(
             selectinload(Document.discrepancies),
             selectinload(Document.corrections),
         )
+        .with_for_update()
     )
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
@@ -504,6 +507,17 @@ def correct_exception_extraction(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     db.commit()
+    if doc.state == "REJECTED_DUPLICATE":
+        notify_n8n_decision(
+            db,
+            doc=doc,
+            decision="REJECTED_DUPLICATE",
+            reason_code="DUP_NUMBER",
+            reason_text="Duplicate invoice detected after reviewer correction.",
+            decided_by_email=current_user.email,
+            journal_entry_number=None,
+            settings=settings,
+        )
     orig_bm = (
         OriginalBankMismatchOut(**correction.original_bank_mismatch_json)
         if correction.original_bank_mismatch_json
@@ -622,6 +636,7 @@ def decide_exception(
             selectinload(Document.extractions),
             selectinload(Document.corrections),
         )
+        .with_for_update()
     )
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
@@ -632,6 +647,14 @@ def decide_exception(
         )
 
     if body.decision == "APPROVED":
+        if current_user.id in sensitive_editors_for_document(doc):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Four-eyes control: a different user must approve this invoice because "
+                    "you edited a sensitive field (IBAN, tax ID, or total)."
+                ),
+            )
         if not body.reason_text or not body.reason_text.strip():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

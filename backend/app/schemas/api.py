@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LoginRequest(BaseModel):
@@ -128,6 +128,25 @@ class ExtractionCorrectionOut(BaseModel):
     created_at: datetime
 
 
+def _validate_finite_numeric(value: Any) -> Any:
+    if value is None or value == "":
+        return value
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("Numeric values must be finite.")
+        return value
+    s = str(value).strip().replace(",", "").replace(" ", "").replace("%", "")
+    if not s:
+        return None
+    try:
+        parsed = Decimal(s)
+    except InvalidOperation as exc:
+        raise ValueError("Invalid numeric value.") from exc
+    if not parsed.is_finite():
+        raise ValueError("Numeric values must be finite.")
+    return value
+
+
 class CorrectedLineIn(BaseModel):
     item_code: str | None = None
     description: str | None = None
@@ -136,6 +155,11 @@ class CorrectedLineIn(BaseModel):
     unit_price: Decimal | str | float | None = None
     line_total: Decimal | str | float | None = None
     vat_category: str | None = None
+
+    @field_validator("quantity", "unit_price", "line_total", mode="before")
+    @classmethod
+    def _check_finite_line(cls, v: Any) -> Any:
+        return _validate_finite_numeric(v)
 
 
 class CorrectExtractionRequest(BaseModel):
@@ -152,6 +176,11 @@ class CorrectExtractionRequest(BaseModel):
     vat_amount: Decimal | str | float | None = None
     total: Decimal | str | float | None = None
     lines: list[CorrectedLineIn] = Field(default_factory=list)
+
+    @field_validator("net", "vat_rate", "vat_amount", "total", mode="before")
+    @classmethod
+    def _check_finite_header(cls, v: Any) -> Any:
+        return _validate_finite_numeric(v)
 
 
 class CorrectExtractionResponse(BaseModel):

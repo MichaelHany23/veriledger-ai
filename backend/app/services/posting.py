@@ -103,7 +103,10 @@ def post_approved_invoice(
     if extracted.total is None or extracted.net is None:
         raise PostingError("Cannot post invoice without net and total amounts.")
 
-    # Gap 6 fix: refuse to post incomplete or non-positive invoice lines (never coerce None -> 0)
+    # Fail closed: refuse to post zero-line, incomplete, or non-positive invoice lines
+    if not extracted.lines:
+        raise PostingError(f"Cannot post invoice #{document.id} with no line items.")
+
     for idx, ln in enumerate(extracted.lines, start=1):
         if (
             ln.quantity is None
