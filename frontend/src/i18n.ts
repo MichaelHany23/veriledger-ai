@@ -251,6 +251,134 @@ const dict = {
     fieldVatRate: "VAT rate",
     fourEyesBlockedNotice:
       "Four-eyes rule: another reviewer or admin must approve because you edited a sensitive field (IBAN, tax ID, or total).",
+    backToIntro: "Back to intro",
+
+    // Intro page
+    introSkipToSignIn: "Skip to sign in",
+    introOpenDesk: "Open the Accounting Desk",
+    introSeeStory: "See how one invoice is checked",
+    introHeroEyebrow: "Fail-closed accounts payable",
+    introHeroTitle: "AI reads the invoice. Code decides if it gets paid.",
+    introHeroSubtitle:
+      "VeriLedger checks supplier PDFs with two independent readers, matches them against purchase orders and goods received, and posts balanced entries—or stops anything unclear for human review.",
+    introHeroNote: "Runs locally on one 8 GB GPU · English & Arabic RTL · EG 14% · SA 15% · AE 5%",
+    introHeroSheetTag: "Sample invoice · Synthetic data",
+    introHeroSupplier: "Nile Pumps & Valves Trading LLC",
+    introHeroTaxIdLabel: "Tax ID",
+    introHeroInvoiceLabel: "Invoice",
+    introHeroPoLabel: "Purchase order",
+    introHeroGrnLabel: "Goods receipt",
+    introHeroIbanLabel: "Bank IBAN",
+    introHeroLineItem: "Centrifugal water pump (20 × 1,000.00)",
+    introHeroNetLabel: "Subtotal",
+    introHeroVatLabel: "VAT (14% EG)",
+    introHeroTotalLabel: "Total",
+    introHeroStampApproved: "APPROVED",
+    introHeroStampReview: "FOR REVIEW",
+    introHeroTiltHint: "Move your pointer across the sheet",
+
+    // Story section
+    introStoryEyebrow: "Walkthrough",
+    introStoryTitle: "Follow one invoice across the desk",
+    introStorySubtitle:
+      "Scroll through the four real stages every supplier PDF passes through. Switch between a clean invoice and one with a hijacked bank account to see how fail-closed rules respond.",
+    introOutcomeCleanBtn: "Clean invoice",
+    introOutcomeIbanBtn: "Changed IBAN",
+    introOutcomeCleanCaption: "Matches PO, receipt, VAT, and vendor bank account on file.",
+    introOutcomeIbanCaption: "IBAN tail changed from …0002 to …9999 — stopped before payment.",
+    introStepLabel: "Step",
+    introStage1Title: "Dropped into the tray",
+    introStage1Body:
+      "The file is verified as a real PDF within 10 MB and 10 pages, then fingerprinted with SHA-256 to catch exact duplicate uploads before any work starts.",
+    introStage1Meta: "SHA-256 unique · 1 page · Digital PDF · 412 KB",
+    introStage2Title: "Read by two independent readers",
+    introStage2Body:
+      "Reader A extracts structured fields (fast regex parser, or local LLM fallback on unfamiliar layouts). Reader B runs 350 DPI dual-pass Tesseract OCR and verifies every header and line value on its own labeled row.",
+    introStage2ColField: "Field",
+    introStage2ColA: "Reader A",
+    introStage2ColB: "Reader B (OCR)",
+    introStage2Match: "Exact match",
+    introStage3Title: "Checked against the order and receipt",
+    introStage3Body:
+      "Fourteen deterministic Decimal rules check vendor registration, bank IBAN on file, exact VAT rate, line math, duplicate invoice numbers, and 3-way quantity and price match against the PO and goods receipt.",
+    introStage3RuleVendor: "Vendor & Tax ID match master record",
+    introStage3RuleMath: "Line math & 14% Egypt VAT exact",
+    introStage3RuleMatch: "3-way match: 20 invoiced ≤ 20 received on PO",
+    introStage3RuleBankOk: "IBAN matches vendor master (…0002)",
+    introStage3RuleBankBad: "BANK_CHANGED: invoice …9999 ≠ master …0002",
+    introStage3MasterIban: "On file",
+    introStage3InvoiceIban: "On invoice",
+    introStage4Title: "Stamped and routed",
+    introStage4BodyClean:
+      "All 14 checks passed and both readers agreed. VeriLedger posts a balanced double-entry journal entry (GR/IR, Input VAT, Accounts Payable) and stamps the invoice Approved.",
+    introStage4BodyIban:
+      "The changed bank account trips BANK_CHANGED. Nothing posts to the ledger; the invoice is stamped For review and routed to a human reviewer with the mismatch highlighted.",
+    introStage4LedgerPreview: "JE-EG-2026-0418 · DR GR/IR 20,000.00 · DR VAT 2,800.00 · CR AP 22,800.00",
+    introStage4ReviewPreview: "Held in To review · Reviewer must inspect PDF and decide with a written reason",
+
+    // Honest benchmark section
+    introResultsEyebrow: "Measured on synthetic data",
+    introResultsTitle: "Tested on 300 frozen synthetic invoices",
+    introResultsSubtitle:
+      "Evaluated once without tuning on frozen test_v3 (100 clean and 200 hostile invoices across 19 fault classes, Arabic and English, digital and scanned). Both false approvals and clean auto-approvals are reported together.",
+    introResultsColSetup: "Setup",
+    introResultsColFalse: "False approvals (/200)",
+    introResultsColClean: "Clean auto-approved (/100)",
+    introResultsColNote: "What changed",
+    introResultsRowA: "A · Local 4B LLM reads & decides",
+    introResultsRowANote: "AI makes the payment call directly",
+    introResultsRowB: "B · Reader A + 14 code rules",
+    introResultsRowBNote: "Deterministic rules without Reader B OCR",
+    introResultsRowC: "C · Dual readers + 14 code rules",
+    introResultsRowCNote: "Strict row-level OCR check (95% CI 0–1.83%)",
+    introResultsRowD: "D · Dual readers + QLoRA 2B (AR scans)",
+    introResultsRowDNote: "Fine-tuned 2B lifts AR scan accuracy to 87.7%",
+    introResultsDisclosure:
+      "Honest trade-off: Setups C and D recorded 0/200 false approvals on synthetic test_v3, but missed the 60% clean auto-approval target (50% and 53%) because Arabic-Indic numerals (0/19) and noisy scans fail closed to human review instead of guessing.",
+
+    // Feature cards
+    introFeaturesEyebrow: "Built for finance teams",
+    introFeaturesTitle: "Everything on the desk, nothing hidden",
+    introFeaturesSubtitle:
+      "Every capability below is live in this repository today—no external cloud APIs required.",
+    introFeat1Title: "Bilingual English & Arabic RTL",
+    introFeat1Body:
+      "Native right-to-left mirroring, natural Arabic copy, and built-in VAT policies for Egypt (14% + exempt medical lines), Saudi Arabia (15%), and UAE (5%).",
+    introFeat2Title: "Human review & inline corrections",
+    introFeat2Body:
+      "Inspect the original PDF beside extracted fields, edit header or line items to rerun all 14 rules, preserve bank mismatch warnings, enforce 4-eyes sign-off on sensitive edits, and export labelled corrections.",
+    introFeat3Title: "Balanced double-entry ledger",
+    introFeat3Body:
+      "Automatic GR/IR Clearing, Purchase Price Variance, Input VAT, and Accounts Payable postings where debits always equal credits, plus admin-only reversals.",
+    introFeat4Title: "Immutable audit history",
+    introFeat4Body:
+      "Every check, edit, decision, and journal posting is logged in order. PostgreSQL triggers block updates and deletes on ledger and audit tables.",
+    introFeat5Title: "Runs locally on one 8 GB GPU",
+    introFeat5Body:
+      "Fast regex parser on known layouts, local Ollama LLM fallback on unfamiliar layouts, CPU dual-pass Tesseract OCR, FastAPI, and PostgreSQL 16.",
+
+    // Real screens gallery
+    introGalleryEyebrow: "Inside the app",
+    introGalleryTitle: "Real screens from the Accounting Desk",
+    introGallerySubtitle:
+      "Every view shares the same paper-and-ink workspace—switch screens below to inspect the live interface.",
+    introScreenUpload: "Upload tray",
+    introScreenUploadDesc: "Drop a supplier PDF, watch real backend stages tick off, and see the final rubber stamp.",
+    introScreenReviewEn: "To review (EN)",
+    introScreenReviewEnDesc: "Original PDF side-by-side with plain-language checks, inline editing, and pinned Approve/Reject controls.",
+    introScreenReviewAr: "To review (AR RTL)",
+    introScreenReviewArDesc: "Full native Arabic right-to-left workspace with mirrored sidebar and natural finance copy.",
+    introScreenLedger: "Double-entry ledger",
+    introScreenLedgerDesc: "Balanced GR/IR, PPV, Input VAT, and AP entries alongside Purchase Orders, Goods Receipts, and Suppliers.",
+    introScreenAudit: "Audit history",
+    introScreenAuditDesc: "Append-only chronological trail of every ingestion, check, correction, approval, and posting.",
+
+    // Closing CTA
+    introCtaTitle: "Ready to open the desk?",
+    introCtaBody:
+      "Sign in with the local Admin or Reviewer demo account to upload a PDF, inspect flagged checks, or review the double-entry ledger.",
+    introFooterNote:
+      "VeriLedger (قَيد) is a local-first reference architecture and mock ERP. Sample invoices and benchmark numbers use synthetic data.",
   },
   ar: {
     brand: "قَيد",
@@ -502,6 +630,134 @@ const dict = {
     fieldVatRate: "نسبة الضريبة",
     fourEyesBlockedNotice:
       "قاعدة المراجعة الثنائية: يجب أن يعتمد الفاتورة مراجع آخر أو مدير لأنك عدّلت حقلاً حساساً (الآيبان أو الرقم الضريبي أو الإجمالي).",
+    backToIntro: "العودة للمقدمة",
+
+    // Intro page
+    introSkipToSignIn: "الانتقال لتسجيل الدخول",
+    introOpenDesk: "افتح مكتب الحسابات",
+    introSeeStory: "شاهد كيف تُفحص الفاتورة",
+    introHeroEyebrow: "مراجعة فواتير آمنة تتوقف عند الشك",
+    introHeroTitle: "الذكاء الاصطناعي يقرأ الفاتورة، والقواعد تقرر صرفها.",
+    introHeroSubtitle:
+      "يفحص قَيد فواتير الموردين بقارئين مستقلين، ويطابقها مع أوامر الشراء وسندات الاستلام، ثم يرحّل القيود المتزنة أو يحيل أي اختلاف لمراجعة شخص.",
+    introHeroNote: "يعمل محلياً على بطاقة رسومية 8 جيجابايت · عربي وإنجليزي · مصر 14% · السعودية 15% · الإمارات 5%",
+    introHeroSheetTag: "فاتورة تجريبية · بيانات مصطنعة",
+    introHeroSupplier: "شركة النيل للمضخات والصمامات",
+    introHeroTaxIdLabel: "الرقم الضريبي",
+    introHeroInvoiceLabel: "رقم الفاتورة",
+    introHeroPoLabel: "أمر الشراء",
+    introHeroGrnLabel: "سند الاستلام",
+    introHeroIbanLabel: "رقم الآيبان",
+    introHeroLineItem: "مضخة مياه طرد مركزي (20 × 1,000.00)",
+    introHeroNetLabel: "الصافي",
+    introHeroVatLabel: "ضريبة القيمة المضافة (14% مصر)",
+    introHeroTotalLabel: "الإجمالي",
+    introHeroStampApproved: "معتمدة",
+    introHeroStampReview: "للمراجعة",
+    introHeroTiltHint: "حرّك المؤشر فوق الورقة",
+
+    // Story section
+    introStoryEyebrow: "رحلة الفاتورة",
+    introStoryTitle: "تتبّع فاتورة واحدة على مكتب المحاسب",
+    introStorySubtitle:
+      "مرّر للأسفل لمتابعة المراحل الأربع الحقيقية التي تمر بها كل فاتورة PDF. بدّل بين فاتورة سليمة وأخرى تغيّر فيها رقم الآيبان لترى كيف تتصرف القواعد.",
+    introOutcomeCleanBtn: "فاتورة سليمة",
+    introOutcomeIbanBtn: "آيبان متغيّر",
+    introOutcomeCleanCaption: "مطابقة لأمر الشراء وسند الاستلام والضريبة والحساب البنكي المسجل.",
+    introOutcomeIbanCaption: "تغيّر آخر الآيبان من …0002 إلى …9999 — تم إيقافها قبل الترحيل.",
+    introStepLabel: "المرحلة",
+    introStage1Title: "إسقاط الفاتورة في الدرج",
+    introStage1Body:
+      "يتحقق النظام أن الملف PDF صالح ضمن حد 10 ميجا و10 صفحات، ثم يحسب بصمة SHA-256 لكشف أي رفع مكرر قبل بدء القراءة.",
+    introStage1Meta: "بصمة SHA-256 فريدة · صفحة واحدة · PDF رقمي · 412 كيلوبايت",
+    introStage2Title: "قراءة مزدوجة من قارئين مستقلين",
+    introStage2Body:
+      "يستخرج القارئ A الحقول المنظمة (محلل سريع أو نموذج لغوي محلي للتصاميم الجديدة)، بينما يتحقق القارئ B عبر Tesseract OCR بدقة 350 DPI من كل حقل وبند في سطره المحدد.",
+    introStage2ColField: "الحقل",
+    introStage2ColA: "القارئ A",
+    introStage2ColB: "القارئ B (OCR)",
+    introStage2Match: "تطابق تام",
+    introStage3Title: "المطابقة مع أمر الشراء والاستلام",
+    introStage3Body:
+      "تفحص 14 قاعدة حسابية دقيقة بيانات المورد والآيبان المسجل ونسبة الضريبة وحساب البنود والتكرار والمطابقة الثلاثية للكميات والأسعار مع أمر الشراء وسند الاستلام.",
+    introStage3RuleVendor: "بيانات المورد والرقم الضريبي مطابقة للسجل",
+    introStage3RuleMath: "حساب البنود وضريبة مصر 14% دقيقة بالكامل",
+    introStage3RuleMatch: "مطابقة ثلاثية: 20 مفوترة ≤ 20 مستلمة على أمر الشراء",
+    introStage3RuleBankOk: "الآيبان مطابق للحساب المسجل (…0002)",
+    introStage3RuleBankBad: "BANK_CHANGED: الفاتورة …9999 ≠ المسجل …0002",
+    introStage3MasterIban: "المسجل",
+    introStage3InvoiceIban: "في الفاتورة",
+    introStage4Title: "الختم والتوجيه النهائي",
+    introStage4BodyClean:
+      "اجتازت الفاتورة جميع القواعد الـ 14 وتطابق القارئان. يرحّل قَيد قيداً مزدوجاً متزناً (استلام البضاعة، ضريبة المدخلات، الموردون) ويختمها معتمدة.",
+    introStage4BodyIban:
+      "أوقف تغيّر الحساب البنكي الفاتورة بعلامة BANK_CHANGED. لا يُرحَّل أي قيد للدفتر، وتُختم الفاتورة للمراجعة مع تمييز الاختلاف بوضوح.",
+    introStage4LedgerPreview: "JE-EG-2026-0418 · مدين استلام 20,000.00 · مدين ضريبة 2,800.00 · دائن موردون 22,800.00",
+    introStage4ReviewPreview: "محفوظة في قائمة للمراجعة · يطّلع المراجع على PDF ويقرر مع سبب مكتوب",
+
+    // Honest benchmark section
+    introResultsEyebrow: "قياسات على بيانات مصطنعة",
+    introResultsTitle: "مُختبَر على 300 فاتورة مصطنعة مجمّدة",
+    introResultsSubtitle:
+      "أُجري الاختبار مرة واحدة دون تعديل على مجموعة test_v3 المجمّدة (100 فاتورة سليمة و200 فاتورة بها أخطاء أو تلاعب عبر 19 فئة، بالعربية والإنجليزية، رقمية وممسوحة ضوئياً). نعرض الاعتماد الخاطئ ونسبة الاعتماد التلقائي السليم معاً.",
+    introResultsColSetup: "الإعداد",
+    introResultsColFalse: "اعتماد خاطئ (/200)",
+    introResultsColClean: "اعتماد تلقائي سليم (/100)",
+    introResultsColNote: "الفارق",
+    introResultsRowA: "A · نموذج 4B محلي يقرأ ويقرر",
+    introResultsRowANote: "النموذج يتخذ قرار الصرف مباشرة",
+    introResultsRowB: "B · القارئ A + 14 قاعدة برمجية",
+    introResultsRowBNote: "قواعد دقيقة دون تحقق القارئ B",
+    introResultsRowC: "C · قارئان + 14 قاعدة برمجية",
+    introResultsRowCNote: "تحقق OCR صارم على مستوى السطر (ثقة 95%: 0–1.83%)",
+    introResultsRowD: "D · قارئان + QLoRA 2B للمسح العربي",
+    introResultsRowDNote: "الضبط الدقيق رفع دقة المسح العربي إلى 87.7%",
+    introResultsDisclosure:
+      "شفافية النتائج: سجل الإعدادان C و D صفر اعتماد خاطئ من 200 على test_v3 المصطنعة، لكنهما لم يبلغا هدف 60% للاعتماد التلقائي السليم (50% و53%) لأن الأرقام الهندية (0/19) وبعض النسخ الممسوحة تتوقف احترازياً للمراجعة البشرية بدلاً من التخمين.",
+
+    // Feature cards
+    introFeaturesEyebrow: "مصمَّم لفرق المالية",
+    introFeaturesTitle: "كل أدوات المكتب في مكان واضح",
+    introFeaturesSubtitle:
+      "جميع المزايا التالية تعمل فعلياً في هذا المستودع اليوم دون الحاجة لخدمات سحابية خارجية.",
+    introFeat1Title: "عربي وإنجليزي باتجاه RTL كامل",
+    introFeat1Body:
+      "واجهة عربية أصيلة من اليمين لليسار مع قواعد ضريبة القيمة المضافة لمصر (14% مع إعفاء المستلزمات الطبية) والسعودية (15%) والإمارات (5%).",
+    introFeat2Title: "مراجعة بشرية وتعديل الحقول",
+    introFeat2Body:
+      "عرض PDF الأصلي بجانب البيانات المستخرجة، وتعديل الحقول لإعادة فحص الـ 14 قاعدة مع حفظ القيم الأصلية وتحذيرات الآيبان، وقاعدة المراجعة الثنائية للحقول الحساسة، وتصدير التصحيحات.",
+    introFeat3Title: "دفتر قيد مزدوج متزن",
+    introFeat3Body:
+      "ترحيل تلقائي لحسابات الاستلام وفروق الأسعار وضريبة المدخلات والموردين بحيث يتساوى المدين والدائن دائماً، مع قيود عكسية بصلاحية المدير فقط.",
+    introFeat4Title: "سجل تدقيق غير قابل للتعديل",
+    introFeat4Body:
+      "كل فحص وتعديل وقرار وترحيل يُسجَّل بالترتيب الزمني، وتمنع مشغلات PostgreSQL أي تعديل أو حذف في الدفتر وسجل التدقيق.",
+    introFeat5Title: "يعمل محلياً على بطاقة 8 جيجابايت",
+    introFeat5Body:
+      "محلل سريع للتصاميم المعروفة مع نموذج Ollama محلي للتصاميم الجديدة، وTesseract OCR على المعالج، مع FastAPI وPostgreSQL 16.",
+
+    // Real screens gallery
+    introGalleryEyebrow: "من داخل التطبيق",
+    introGalleryTitle: "شاشات حقيقية من مكتب الحسابات",
+    introGallerySubtitle:
+      "كل الشاشات تتبع نفس هوية الورق والحبر الواضحة — اختر شاشة أدناه لاستعراض الواجهة الفعلية.",
+    introScreenUpload: "درج الرفع",
+    introScreenUploadDesc: "أسقط فاتورة PDF وتابع المراحل الفعلية من الخادم حتى ظهور الختم النهائي.",
+    introScreenReviewEn: "للمراجعة (إنجليزي)",
+    introScreenReviewEnDesc: "عرض PDF الأصلي بجانب الفحوصات المبسطة وتعديل الحقول وأزرار الاعتماد والرفض المثبتة.",
+    introScreenReviewAr: "للمراجعة (عربي RTL)",
+    introScreenReviewArDesc: "تجربة عربية كاملة من اليمين لليسار مع قائمة جانبية معكوسة وصياغة مالية طبيعية.",
+    introScreenLedger: "دفتر القيد المزدوج",
+    introScreenLedgerDesc: "قيود متزنة للاستلام والفروق والضريبة والموردين بجانب أوامر الشراء وسندات الاستلام والموردين.",
+    introScreenAudit: "سجل التدقيق",
+    introScreenAuditDesc: "سجل زمني محمي ضد التعديل يوثق كل عملية رفع وفحص وتصحيح واعتماد وترحيل.",
+
+    // Closing CTA
+    introCtaTitle: "جاهز لفتح مكتب الحسابات؟",
+    introCtaBody:
+      "سجّل الدخول بحساب المدير أو المراجع التجريبي لرفع فاتورة PDF، أو فحص الملاحظات، أو مراجعة دفتر القيد المزدوج.",
+    introFooterNote:
+      "قَيد (VeriLedger) معمارية مرجعية تعمل محلياً ونظام ERP تجريبي. الفواتير المعروضة ونتائج القياس تعتمد على بيانات مصطنعة.",
   },
 } as const;
 

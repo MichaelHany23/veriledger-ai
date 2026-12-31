@@ -1,4 +1,6 @@
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   CheckCircleIcon,
   CircleNotchIcon,
   GlobeIcon,
@@ -15,10 +17,12 @@ interface Props {
   lang: Lang;
   onToggleLang: () => void;
   onLoginSuccess: (token: string, user: User) => void;
+  onBackToIntro?: () => void;
 }
 
-export function LoginView({ lang, onToggleLang, onLoginSuccess }: Props) {
+export function LoginView({ lang, onToggleLang, onLoginSuccess, onBackToIntro }: Props) {
   const tr = t(lang);
+  const BackArrow = lang === "ar" ? ArrowRightIcon : ArrowLeftIcon;
   const [email, setEmail] = useState("admin@veriledger.local");
   const [password, setPassword] = useState("Admin123!");
   const [loading, setLoading] = useState(false);
@@ -77,19 +81,36 @@ export function LoginView({ lang, onToggleLang, onLoginSuccess }: Props) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleLang}
-          className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[14px] font-medium cursor-pointer"
-          style={{
-            backgroundColor: "var(--surface)",
-            borderColor: "var(--border-strong)",
-            color: "var(--ink)",
-          }}
-        >
-          <GlobeIcon size={17} color="var(--cobalt)" />
-          <span>{tr.switchLang}</span>
-        </button>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {onBackToIntro && (
+            <button
+              type="button"
+              onClick={onBackToIntro}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[14px] font-medium cursor-pointer"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border-strong)",
+                color: "var(--ink)",
+              }}
+            >
+              <BackArrow size={16} color="var(--cobalt)" />
+              <span>{tr.backToIntro}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleLang}
+            className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[14px] font-medium cursor-pointer"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border-strong)",
+              color: "var(--ink)",
+            }}
+          >
+            <GlobeIcon size={17} color="var(--cobalt)" />
+            <span>{tr.switchLang}</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Split Stage */}
