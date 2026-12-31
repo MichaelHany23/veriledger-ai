@@ -18,12 +18,10 @@ import {
   AnimatePresence,
   motion,
   useMotionValue,
-  useMotionValueEvent,
   useReducedMotion,
-  useScroll,
   useSpring,
 } from "framer-motion";
-import { useRef, useState, type PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import { t } from "../i18n";
 import type { Lang } from "../types";
 
@@ -55,7 +53,6 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
   const prefersReducedMotion = useReducedMotion() ?? false;
 
   const [outcome, setOutcome] = useState<OutcomeMode>("clean");
-  const [activeStage, setActiveStage] = useState<number>(0);
   const [activeScreen, setActiveScreen] = useState<ScreenKey>("upload");
 
   // Hero 3D sheet pointer tilt (transform only, disabled on reduced motion)
@@ -78,19 +75,6 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
     rawRotateX.set(0);
     rawRotateY.set(0);
   }
-
-  // Scroll-driven desktop walkthrough (4 stages)
-  const storyContainerRef = useRef<HTMLDivElement | null>(null);
-  const { scrollYProgress } = useScroll({
-    target: storyContainerRef,
-    offset: ["start 25%", "end 75%"],
-  });
-
-  useMotionValueEvent(scrollYProgress, "change", (latest) => {
-    if (prefersReducedMotion) return;
-    const nextStage = Math.min(3, Math.max(0, Math.floor(latest * 4)));
-    setActiveStage((prev) => (prev === nextStage ? prev : nextStage));
-  });
 
   const ForwardArrow = isRtl ? ArrowLeftIcon : ArrowRightIcon;
 
@@ -245,34 +229,38 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
   function renderStageVisual(stageIdx: number) {
     if (stageIdx === 0) {
       return (
-        <div className="space-y-4">
-          <div className="desk-tray-well rounded-xl p-5 flex flex-col items-center text-center gap-3">
-            <motion.div
-              initial={prefersReducedMotion ? false : { y: -16, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.28, ease: "easeOut" }}
-              className="ruled-sheet w-full max-w-sm rounded-xl p-4 text-start space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 font-heading font-semibold text-[14px]" style={{ color: "var(--ink)" }}>
-                  <FilePdfIcon size={18} weight="fill" color="var(--cobalt)" />
-                  <span dir="ltr">nile_pumps_EG-2026-0418.pdf</span>
+        <div className="desk-tray-well rounded-xl p-5 flex flex-col items-center text-center gap-3">
+          <motion.div
+            initial={prefersReducedMotion ? false : { y: -22, opacity: 0 }}
+            whileInView={{ y: 0, opacity: 1 }}
+            viewport={{ once: false, amount: 0.35 }}
+            transition={{ duration: 0.32, ease: "easeOut" }}
+            className="ruled-sheet w-full max-w-md rounded-xl p-4 text-start space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="inline-flex items-center gap-2 font-heading font-semibold text-[14px] min-w-0"
+                style={{ color: "var(--ink)" }}
+              >
+                <FilePdfIcon size={18} weight="fill" color="var(--cobalt)" className="shrink-0" />
+                <span dir="ltr" className="truncate">
+                  nile_pumps_EG-2026-0418.pdf
                 </span>
-                <span
-                  className="rounded px-2 py-0.5 text-[12px] font-semibold"
-                  style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
-                >
-                  PDF
-                </span>
-              </div>
-              <div className="text-[13px] tabular-nums" style={{ color: "var(--ink-muted)" }}>
-                {tr.introStage1Meta}
-              </div>
-            </motion.div>
-            <div className="inline-flex items-center gap-2 text-[14px] font-medium" style={{ color: "var(--cobalt)" }}>
-              <TrayArrowDownIcon size={18} weight="bold" />
-              <span>{tr.introStage1Title}</span>
+              </span>
+              <span
+                className="rounded px-2 py-0.5 text-[12px] font-semibold shrink-0"
+                style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+              >
+                PDF
+              </span>
             </div>
+            <div className="text-[13px] tabular-nums" style={{ color: "var(--ink-muted)" }}>
+              {tr.introStage1Meta}
+            </div>
+          </motion.div>
+          <div className="inline-flex items-center gap-2 text-[14px] font-medium" style={{ color: "var(--cobalt)" }}>
+            <TrayArrowDownIcon size={18} weight="bold" />
+            <span>{tr.introStage1Title}</span>
           </div>
         </div>
       );
@@ -307,10 +295,11 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
           <div className="divide-y" style={{ borderColor: "var(--border)" }}>
             {readerRows.map((row, i) => (
               <motion.div
-                key={row.label}
-                initial={prefersReducedMotion ? false : { x: 14 * dirSign, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                transition={{ duration: 0.22, delay: prefersReducedMotion ? 0 : i * 0.06, ease: "easeOut" }}
+                key={`${row.label}-${outcome}`}
+                initial={prefersReducedMotion ? false : { x: 16 * dirSign, opacity: 0 }}
+                whileInView={{ x: 0, opacity: 1 }}
+                viewport={{ once: false, amount: 0.35 }}
+                transition={{ duration: 0.24, delay: prefersReducedMotion ? 0 : i * 0.06, ease: "easeOut" }}
                 className="grid grid-cols-12 items-center px-4 py-2.5 text-[14px] gap-2"
                 style={{
                   backgroundColor: row.highlight ? "var(--yellow-soft)" : "var(--surface)",
@@ -370,10 +359,11 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
           <ul className="space-y-2.5">
             {checks.map((item, i) => (
               <motion.li
-                key={item.label}
-                initial={prefersReducedMotion ? false : { x: 12 * dirSign, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                transition={{ duration: 0.2, delay: prefersReducedMotion ? 0 : i * 0.05, ease: "easeOut" }}
+                key={`${item.label}-${outcome}`}
+                initial={prefersReducedMotion ? false : { x: 14 * dirSign, opacity: 0 }}
+                whileInView={{ x: 0, opacity: 1 }}
+                viewport={{ once: false, amount: 0.3 }}
+                transition={{ duration: 0.22, delay: prefersReducedMotion ? 0 : i * 0.05, ease: "easeOut" }}
                 className="flex items-start gap-2.5 rounded-lg px-3 py-2 text-[14px]"
                 style={
                   item.ok
@@ -396,7 +386,11 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
           </ul>
 
           {outcome === "iban" && (
-            <div
+            <motion.div
+              key="iban-mismatch-box"
+              initial={prefersReducedMotion ? false : { y: 8, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
               className="rounded-lg border p-3 text-[13px] space-y-1.5"
               style={{
                 backgroundColor: "var(--red-soft)",
@@ -406,7 +400,7 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span style={{ color: "var(--ink-muted)" }}>{tr.introStage3MasterIban}:</span>
-                <span dir="ltr" className="tabular-nums font-semibold">
+                <span dir="ltr" className="tabular-nums font-semibold break-all">
                   {SAMPLE_INVOICE.masterIban}
                 </span>
               </div>
@@ -414,13 +408,13 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
                 <span style={{ color: "var(--red)", fontWeight: 600 }}>{tr.introStage3InvoiceIban}:</span>
                 <span
                   dir="ltr"
-                  className="tabular-nums font-bold px-1.5 py-0.5 rounded"
+                  className="tabular-nums font-bold px-1.5 py-0.5 rounded break-all"
                   style={{ backgroundColor: "var(--yellow)", color: "var(--ink)" }}
                 >
                   {SAMPLE_INVOICE.changedIban}
                 </span>
               </div>
-            </div>
+            </motion.div>
           )}
         </div>
       );
@@ -445,11 +439,12 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
               initial={
                 prefersReducedMotion
                   ? false
-                  : { scale: 1.35, opacity: 0, rotate: -10 * dirSign }
+                  : { scale: 1.38, opacity: 0, rotate: -10 * dirSign }
               }
-              animate={{ scale: 1, opacity: 1, rotate: -3 * dirSign }}
+              whileInView={{ scale: 1, opacity: 1, rotate: -3 * dirSign }}
+              viewport={{ once: false, amount: 0.4 }}
               exit={{ opacity: 0, scale: 0.92 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
               className="rubber-stamp text-[15px]"
               style={
                 outcome === "clean"
@@ -732,16 +727,16 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
           </div>
         </section>
 
-        {/* SECTION 2: SCROLL-DRIVEN 4-STAGE STORY WITH CLEAN vs CHANGED IBAN TOGGLE */}
+        {/* SECTION 2: 4-STAGE WALKTHROUGH — EVERY STEP PAIRED BESIDE ITS OWN ANIMATED ILLUSTRATION */}
         <section
           id="invoice-walkthrough"
-          className="border-t border-b py-14 sm:py-20"
+          className="scroll-mt-20 border-t border-b py-14 sm:py-20"
           style={{
             backgroundColor: "var(--surface)",
             borderColor: "var(--border)",
           }}
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 space-y-8">
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 space-y-10">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="max-w-2xl space-y-2.5">
                 <p className="font-heading font-semibold text-[14px]" style={{ color: "var(--cobalt)" }}>
@@ -811,136 +806,58 @@ export default function IntroView({ lang, onToggleLang, onOpenDesk }: Props) {
               </div>
             </div>
 
-            {/* Desktop Scroll-Driven Split Stage (hidden on mobile or reduced motion) */}
-            {!prefersReducedMotion && (
-              <div ref={storyContainerRef} className="hidden md:grid md:grid-cols-12 gap-8 items-start pb-8">
-                {/* Left/Start scrollable step rail */}
-                <div className="md:col-span-5 space-y-12 py-4">
-                  {storySteps.map((step) => {
-                    const isActive = activeStage === step.index;
-                    const StepIcon = step.Icon;
-                    return (
-                      <button
-                        key={step.index}
-                        type="button"
-                        onClick={() => setActiveStage(step.index)}
-                        aria-current={isActive ? "step" : undefined}
-                        className="w-full min-h-[11rem] text-start rounded-xl border p-6 space-y-2.5 cursor-pointer flex flex-col justify-center"
-                        style={
-                          isActive
-                            ? {
-                                backgroundColor: "var(--bg)",
-                                borderColor: "var(--cobalt)",
-                                boxShadow: "var(--shadow-paper)",
-                              }
-                            : {
-                                backgroundColor: "var(--surface)",
-                                borderColor: "var(--border)",
-                              }
-                        }
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-                            style={
-                              isActive
-                                ? { backgroundColor: "var(--cobalt)", color: "#ffffff" }
-                                : { backgroundColor: "var(--surface-subtle)", color: "var(--ink-muted)" }
-                            }
-                          >
-                            <StepIcon size={18} weight={isActive ? "fill" : "regular"} />
-                          </span>
-                          <span className="text-[13px] font-heading font-semibold" style={{ color: isActive ? "var(--cobalt)" : "var(--ink-subtle)" }}>
-                            {tr.introStepLabel} {step.index + 1} / 4
-                          </span>
-                        </div>
-                        <h3 className="font-heading font-bold text-[17px]" style={{ color: "var(--ink)" }}>
-                          {step.title}
-                        </h3>
-                        <p className="text-[14px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
-                          {step.body}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Right/End sticky interactive desk stage */}
-                <div className="md:col-span-7 md:sticky md:top-24">
-                  <div
-                    className="rounded-2xl border p-6 space-y-5"
-                    style={{
-                      backgroundColor: "var(--bg)",
-                      borderColor: "var(--border-strong)",
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-heading font-semibold text-[15px]" style={{ color: "var(--ink)" }}>
-                        {storySteps[activeStage].title}
-                      </span>
-                      <div className="flex items-center gap-1.5" aria-hidden="true">
-                        {[0, 1, 2, 3].map((dot) => (
-                          <span
-                            key={dot}
-                            className="h-2 w-6 rounded-full"
-                            style={{
-                              backgroundColor:
-                                dot <= activeStage ? "var(--cobalt)" : "var(--border-strong)",
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={`${activeStage}-${outcome}`}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.22, ease: "easeOut" }}
-                      >
-                        {renderStageVisual(activeStage)}
-                      </motion.div>
-                    </AnimatePresence>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Flat Vertical Stack for Mobile (< md) AND Reduced Motion */}
-            <div className={prefersReducedMotion ? "space-y-6" : "md:hidden space-y-6"}>
+            {/* Paired Step Rows: each step card sits directly beside its own animated illustration */}
+            <div className="space-y-8 sm:space-y-10">
               {storySteps.map((step) => {
                 const StepIcon = step.Icon;
+                const isFlaggedStep = outcome === "iban" && step.index >= 2;
                 return (
                   <article
                     key={step.index}
-                    className="rounded-xl border p-4 sm:p-5 space-y-4"
+                    className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-center rounded-2xl border p-4 sm:p-6"
                     style={{
                       backgroundColor: "var(--bg)",
-                      borderColor: "var(--border)",
+                      borderColor: isFlaggedStep ? "var(--yellow-border)" : "var(--border)",
                     }}
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
+                    {/* Step explanation */}
+                    <motion.div
+                      initial={prefersReducedMotion ? false : { y: 12, opacity: 0 }}
+                      whileInView={{ y: 0, opacity: 1 }}
+                      viewport={{ once: false, amount: 0.3 }}
+                      transition={{ duration: 0.24, ease: "easeOut" }}
+                      className="md:col-span-5 space-y-3"
+                    >
+                      <div className="flex items-center gap-2.5">
                         <span
-                          className="h-7 w-7 rounded-md flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: "var(--cobalt-soft)", color: "var(--cobalt)" }}
+                          className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
+                          style={
+                            isFlaggedStep
+                              ? { backgroundColor: "var(--yellow)", color: "var(--ink)" }
+                              : { backgroundColor: "var(--cobalt-soft)", color: "var(--cobalt)" }
+                          }
                         >
-                          <StepIcon size={16} weight="bold" />
+                          <StepIcon size={19} weight="bold" />
                         </span>
-                        <span className="text-[13px] font-heading font-semibold" style={{ color: "var(--cobalt)" }}>
+                        <span
+                          className="text-[13px] font-heading font-semibold"
+                          style={{ color: isFlaggedStep ? "var(--ink)" : "var(--cobalt)" }}
+                        >
                           {tr.introStepLabel} {step.index + 1} / 4
                         </span>
                       </div>
-                      <h3 className="font-heading font-bold text-[17px]" style={{ color: "var(--ink)" }}>
+                      <h3 className="font-heading font-bold text-xl leading-snug" style={{ color: "var(--ink)" }}>
                         {step.title}
                       </h3>
-                      <p className="text-[14px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
+                      <p className="text-[15px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
                         {step.body}
                       </p>
+                    </motion.div>
+
+                    {/* Dedicated animated illustration directly beside this step */}
+                    <div className="md:col-span-7">
+                      {renderStageVisual(step.index)}
                     </div>
-                    {renderStageVisual(step.index)}
                   </article>
                 );
               })}
