@@ -13,7 +13,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { AuditView } from "./components/AuditView";
 import { LedgerView } from "./components/LedgerView";
@@ -22,6 +22,8 @@ import { ReviewQueueView } from "./components/ReviewQueueView";
 import { UploadView } from "./components/UploadView";
 import { t } from "./i18n";
 import type { Lang, User } from "./types";
+
+const IntroView = lazy(() => import("./components/IntroView"));
 
 type Tab = "upload" | "review" | "ledger" | "audit";
 
@@ -43,6 +45,8 @@ export default function App() {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   });
   const [tab, setTab] = useState<Tab>(() => (deepLinkDocId ? "review" : "upload"));
+  // Signed-out visitors see Intro first; deep links (/?doc=ID) and signed-in users skip it
+  const [showIntro, setShowIntro] = useState<boolean>(() => !deepLinkDocId);
 
   // Real telemetry state from backend
   const [pendingCount, setPendingCount] = useState<number>(0);
@@ -140,6 +144,7 @@ export default function App() {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
+    setShowIntro(false);
   }
 
   const navItems: ReadonlyArray<{
@@ -169,6 +174,33 @@ export default function App() {
   }
 
   if (!token || !user) {
+    if (showIntro) {
+      return (
+        <MotionConfig reducedMotion="user">
+          <IconContext.Provider value={{ weight: "regular" }}>
+            <Suspense
+              fallback={
+                <div
+                  dir={lang === "ar" ? "rtl" : "ltr"}
+                  className="min-h-screen flex flex-col items-center justify-center gap-3"
+                  style={{ backgroundColor: "var(--bg)", color: "var(--ink-muted)" }}
+                >
+                  <StampIcon size={28} weight="duotone" color="var(--cobalt)" />
+                  <p className="text-[15px]">{tr.loadingApp}</p>
+                </div>
+              }
+            >
+              <IntroView
+                lang={lang}
+                onToggleLang={toggleLang}
+                onOpenDesk={() => setShowIntro(false)}
+              />
+            </Suspense>
+          </IconContext.Provider>
+        </MotionConfig>
+      );
+    }
+
     return (
       <MotionConfig reducedMotion="user">
         <IconContext.Provider value={{ weight: "regular" }}>
@@ -176,6 +208,7 @@ export default function App() {
             lang={lang}
             onToggleLang={toggleLang}
             onLoginSuccess={handleLoginSuccess}
+            onBackToIntro={() => setShowIntro(true)}
           />
         </IconContext.Provider>
       </MotionConfig>
